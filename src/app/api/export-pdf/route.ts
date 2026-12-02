@@ -4,6 +4,7 @@ import { resolveUserAccessSnapshot } from '@/lib/access';
 import { isOfficialDemoHash } from '@/lib/demo-score';
 import { checkFairUseLimit } from '@/lib/fair-use';
 import {
+  FloatingTextBox,
   ScoreTransformOptions,
   analyzeScoreXml,
   buildModifiedMsczBuffer,
@@ -11,6 +12,7 @@ import {
   unpackScoreBuffer,
   validateUploadFileName,
 } from '@/lib/music/mscz-engine';
+import { applyFloatingTextsToPdf } from '@/lib/pdf-floating-texts';
 import { applyFreePassPdfWatermark } from '@/lib/pdf-watermark';
 import { buildFreePassRestrictedMsczBuffer } from '@/lib/server/free-pass-transform';
 import { runMuseScoreHeadlessPdf } from '@/lib/server/musescore-cli';
@@ -35,6 +37,7 @@ export async function POST(req: NextRequest) {
     let octaveShift: number | undefined;
     let lineBreakMeasures: number[] | undefined;
     let pageBreakMeasures: number[] | undefined;
+    let floatingTexts: FloatingTextBox[] | undefined;
 
     if (contentType.includes('multipart/form-data')) {
       const formData = await req.formData();
@@ -45,6 +48,7 @@ export async function POST(req: NextRequest) {
       const octField = formData.get('octaveShift') as string | null;
       const lineBreakField = formData.get('lineBreakMeasures') as string | null;
       const pageBreakField = formData.get('pageBreakMeasures') as string | null;
+      const floatingTextsField = formData.get('floatingTexts') as string | null;
 
       if (!file) {
         return NextResponse.json(
@@ -78,6 +82,13 @@ export async function POST(req: NextRequest) {
           // Ignore invalid JSON
         }
       }
+      if (floatingTextsField) {
+        try {
+          floatingTexts = JSON.parse(floatingTextsField) as FloatingTextBox[];
+        } catch {
+          // Ignore invalid JSON
+        }
+      }
     } else {
       const body = await req.json();
       const parsed = body as {
@@ -90,6 +101,7 @@ export async function POST(req: NextRequest) {
         octaveShift?: number;
         lineBreakMeasures?: number[];
         pageBreakMeasures?: number[];
+        floatingTexts?: FloatingTextBox[];
       };
 
       if (!parsed.originalBase64) {
@@ -113,6 +125,7 @@ export async function POST(req: NextRequest) {
       octaveShift = parsed.octaveShift;
       lineBreakMeasures = parsed.lineBreakMeasures;
       pageBreakMeasures = parsed.pageBreakMeasures;
+      floatingTexts = parsed.floatingTexts;
     }
 
     const resolvedFileHash = crypto
@@ -198,7 +211,10 @@ export async function POST(req: NextRequest) {
         uploadFileName,
         unpacked.fileFormat
       );
-      const transformed = transformScoreXml(unpacked.mscxContent, analysis, opts);
+      const transformed = transformScoreXml(unpacked.mscxContent, analysis, {
+        ...opts,
+        floatingTexts: [],
+      });
       msczBuffer = await buildModifiedMsczBuffer(
         rawBuffer,
         uploadFileName,
@@ -226,6 +242,12 @@ export async function POST(req: NextRequest) {
     let pdfBuffer = await runMuseScoreHeadlessPdf(msczBuffer, {
       isDev: access.isDev,
     });
+
+    // Estampa textos flutuantes diretamente em qualquer página do PDF via pdf-lib (recursos PRO)
+    const effectiveFloatingTexts = floatingTexts ?? optionsObj?.floatingTexts ?? [];
+    if (access.level !== 'free_pass' && effectiveFloatingTexts.length > 0) {
+      pdfBuffer = await applyFloatingTextsToPdf(pdfBuffer, effectiveFloatingTexts);
+    }
 
     // Rodapé sutil no PDF EXCLUSIVAMENTE para exportações em free_pass
     if (

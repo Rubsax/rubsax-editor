@@ -176,6 +176,7 @@ export default function RubsaxWorkspace() {
     isPreview: boolean;
     totalPages: number;
   }>({ isPreview: true, totalPages: 1 });
+  const [currentVisiblePage, setCurrentVisiblePage] = useState<number>(1);
   const [devBadgeHidden, setDevBadgeHidden] = useState<boolean>(false);
   const [announcementDismissed, setAnnouncementDismissed] = useState<boolean>(false);
   const [userMenuOpen, setUserMenuOpen] = useState<boolean>(false);
@@ -1211,13 +1212,13 @@ export default function RubsaxWorkspace() {
     ]
   );
 
-  // Opções completas para exportação do PDF (injetando os textos flutuantes dentro do XML .mscx)
+  // Opções para exportação do PDF (textos flutuantes são estampados por página via pdf-lib)
   const pdfTransformOptions: ScoreTransformOptions = useMemo(
     () => ({
       ...screenTransformOptions,
-      floatingTexts,
+      floatingTexts: [],
     }),
-    [screenTransformOptions, floatingTexts]
+    [screenTransformOptions]
   );
 
   const currentConcertTonality = useMemo(() => {
@@ -1495,13 +1496,18 @@ export default function RubsaxWorkspace() {
   };
 
   const handleAddFloatingText = () => {
+    const totalPages = Math.max(1, viewerPreviewState.totalPages || 1);
+    const targetPageIndex = Math.max(
+      0,
+      Math.min(totalPages - 1, (currentVisiblePage || 1) - 1)
+    );
     const newBox: FloatingTextBox = {
       id: `ft_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       text: 'Texto personalizado',
       xPercent: 35,
       yPercent: 14,
       fontSize: 14,
-      pageIndex: 0,
+      pageIndex: targetPageIndex,
     };
     setFloatingTexts((prev) => [...prev, newBox]);
   };
@@ -1598,6 +1604,7 @@ export default function RubsaxWorkspace() {
           octaveShift: effectivePdfOptions.octaveShift,
           lineBreakMeasures: effectivePdfOptions.lineBreakMeasures,
           pageBreakMeasures: effectivePdfOptions.pageBreakMeasures,
+          floatingTexts: overrideOptions?.floatingTexts ?? floatingTexts,
         }),
       });
 
@@ -3542,15 +3549,22 @@ export default function RubsaxWorkspace() {
                   </button>
 
                   {/* Lista de Caixas de Texto Flutuantes Criadas */}
-                  {floatingTexts.length > 0 && (
+                  {floatingTexts.length > 0 && (() => {
+                    const totalScorePages = Math.max(1, viewerPreviewState.totalPages || 1);
+                    return (
                     <div className="space-y-2 p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-700 text-xs">
                       <div className="flex items-center justify-between text-[11px] text-zinc-400">
                         <span className="flex items-center gap-1 font-semibold text-zinc-300">
                           <Move className="w-3 h-3 text-sax-400" />
-                          Textos Flutuantes (arraste na folha):
+                          Textos Flutuantes (escolha a página e arraste na folha):
                         </span>
                       </div>
-                      {floatingTexts.map((ft, idx) => (
+                      {floatingTexts.map((ft, idx) => {
+                        const pageCountForSelect = Math.max(
+                          totalScorePages,
+                          (ft.pageIndex || 0) + 1
+                        );
+                        return (
                         <div
                           key={ft.id}
                           className="p-2 rounded-lg bg-studio-950 border border-zinc-800 space-y-1.5"
@@ -3568,8 +3582,27 @@ export default function RubsaxWorkspace() {
                                 );
                               }}
                               placeholder={`Texto flutuante #${idx + 1}`}
-                              className="flex-1 px-2 py-1 rounded bg-zinc-900 border border-zinc-700 text-xs text-white"
+                              className="flex-1 min-w-0 px-2 py-1 rounded bg-zinc-900 border border-zinc-700 text-xs text-white"
                             />
+                            <select
+                              value={ft.pageIndex || 0}
+                              onChange={(e) => {
+                                const nextPage = parseInt(e.target.value, 10) || 0;
+                                setFloatingTexts((prev) =>
+                                  prev.map((item) =>
+                                    item.id === ft.id ? { ...item, pageIndex: nextPage } : item
+                                  )
+                                );
+                              }}
+                              className="px-1.5 py-1 rounded bg-zinc-900 border border-zinc-700 text-[11px] text-sax-300 font-semibold"
+                              title="Página onde este texto será exibido e exportado"
+                            >
+                              {Array.from({ length: pageCountForSelect }, (_, pIdx) => (
+                                <option key={pIdx} value={pIdx}>
+                                  Pág. {pIdx + 1}
+                                </option>
+                              ))}
+                            </select>
                             <select
                               value={ft.fontSize}
                               onChange={(e) => {
@@ -3644,9 +3677,11 @@ export default function RubsaxWorkspace() {
                             </label>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Editor de Cabeçalho — Sempre aberto no Desktop e no Mobile */}
                   <div className="p-3 rounded-xl bg-zinc-900/95 border border-zinc-700 space-y-2.5 text-xs">
@@ -4840,6 +4875,7 @@ export default function RubsaxWorkspace() {
                 }
                 onOpenPlansModal={(reason) => openPlansModal(reason || 'default')}
                 onPreviewStateChange={setViewerPreviewState}
+                onVisiblePageChange={setCurrentVisiblePage}
               />
             )}
           </main>

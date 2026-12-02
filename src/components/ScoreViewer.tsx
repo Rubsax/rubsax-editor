@@ -60,6 +60,7 @@ interface ScoreViewerProps {
   onFreePassExpired?: () => void;
   onOpenPlansModal?: (reason?: 'fullscreen' | 'pro' | 'default') => void;
   onPreviewStateChange?: (state: { isPreview: boolean; totalPages: number }) => void;
+  onVisiblePageChange?: (pageOneBased: number) => void;
   isDemoScore?: boolean;
   onUploadOwnScore?: () => void;
 }
@@ -104,6 +105,7 @@ export default function ScoreViewer({
   onFreePassExpired,
   onOpenPlansModal,
   onPreviewStateChange,
+  onVisiblePageChange,
   isDemoScore = false,
   onUploadOwnScore,
 }: ScoreViewerProps) {
@@ -125,6 +127,10 @@ export default function ScoreViewer({
   useEffect(() => {
     onLoadingChange?.(svgLoading);
   }, [svgLoading, onLoadingChange]);
+
+  useEffect(() => {
+    onVisiblePageChange?.(currentVisiblePage);
+  }, [currentVisiblePage, onVisiblePageChange]);
 
   useEffect(() => {
     if (!modifiedMscx || !originalBase64) {
@@ -784,9 +790,14 @@ export default function ScoreViewer({
 
           {/* MODO PAGINADO (Vertical Retrato ou Grade Completa) */}
           {svgPages.map((svgHtml, idx) => {
-            const pageFloatingTexts = floatingTexts.filter(
-              (ft) => (ft.pageIndex || 0) === idx && ft.text.trim()
-            );
+            const pageFloatingTexts = floatingTexts.filter((ft) => {
+              if (!ft.text.trim()) return false;
+              const safePageIdx = Math.min(
+                Math.max(0, ft.pageIndex || 0),
+                Math.max(0, svgPages.length - 1)
+              );
+              return safePageIdx === idx;
+            });
 
             return (
               <div

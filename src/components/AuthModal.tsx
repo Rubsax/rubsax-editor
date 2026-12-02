@@ -12,6 +12,8 @@ import {
 import {
   AlertCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   LogIn,
@@ -41,6 +43,7 @@ export default function AuthModal({
   const [fullName, setFullName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [loadingGoogle, setLoadingGoogle] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -50,6 +53,7 @@ export default function AuthModal({
     if (!open) return;
     setErrorMsg(null);
     setInfoMsg(null);
+    setShowPassword(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -197,6 +201,7 @@ export default function AuthModal({
               type="button"
               onClick={() => {
                 setMode('login');
+                setShowPassword(false);
                 setErrorMsg(null);
               }}
               className={`py-1.5 rounded-lg active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation ${
@@ -211,6 +216,7 @@ export default function AuthModal({
               type="button"
               onClick={() => {
                 setMode('signup');
+                setShowPassword(false);
                 setErrorMsg(null);
               }}
               className={`py-1.5 rounded-lg active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation ${
@@ -225,6 +231,7 @@ export default function AuthModal({
               type="button"
               onClick={() => {
                 setMode('recover');
+                setShowPassword(false);
                 setErrorMsg(null);
               }}
               className={`py-1.5 rounded-lg active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation ${
@@ -281,15 +288,30 @@ export default function AuthModal({
             {mode !== 'recover' && (
               <label className="block space-y-1">
                 <span className="font-semibold text-zinc-300">Senha</span>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
-                  className="w-full px-3 py-2.5 rounded-xl bg-studio-950 border border-zinc-700 text-white focus:outline-none focus:border-sax-500"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full px-3 py-2.5 pr-10 rounded-xl bg-studio-950 border border-zinc-700 text-white focus:outline-none focus:border-sax-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 active:scale-[0.95] transition-all duration-75 touch-manipulation"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </label>
             )}
 
