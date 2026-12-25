@@ -44,7 +44,7 @@ export function recordInternalRoute(path: string): void {
  */
 export function getBackTarget(
   currentPath: string,
-  fallback = '/?view=editor'
+  fallback = '/editor'
 ): string {
   const stack = readNavStack();
 
@@ -54,6 +54,13 @@ export function getBackTarget(
 
   const prev = stack.pop();
   writeNavStack(stack);
+
+  if (prev === '/?view=editor') {
+    return '/editor';
+  }
+  if (prev === '/?view=home') {
+    return '/';
+  }
 
   if (prev && prev.startsWith('/')) {
     return prev;

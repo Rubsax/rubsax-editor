@@ -4,7 +4,7 @@ import { getAppSettings } from '@/lib/settings';
 import SmartBackButton from '@/components/SmartBackButton';
 import EcosystemFooter from '@/components/EcosystemFooter';
 import PlansPageClient from '@/components/PlansPageClient';
-import { CreditCard, HelpCircle, Music } from 'lucide-react';
+import { CreditCard, FolderOpen, HelpCircle, Music, Sliders } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +12,9 @@ export const metadata = {
   title: 'Nossos Planos | Rubsax Transposer',
   description:
     'Compare os modos Visitante, Modo Gratuito, Passe Avulso (24h) e Assinatura Mensal PRO do Rubsax Transposer.',
+  alternates: {
+    canonical: 'https://app.rubsax.com.br/planos',
+  },
 };
 
 export default async function PlanosPage() {
@@ -26,10 +29,10 @@ export default async function PlanosPage() {
             <SmartBackButton
               currentPath="/planos"
               label="Voltar"
-              fallbackHref="/?view=editor"
+              fallbackHref="/editor"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700 active:scale-[0.97] active:brightness-90 transition-all duration-75"
             />
-            <div className="flex items-center gap-2">
+            <Link href="/" className="flex items-center gap-2 hover:opacity-90 transition">
               <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sax-400 to-sax-600 flex items-center justify-center shadow">
                 <Music className="w-4 h-4 text-studio-950 stroke-[2.5]" />
               </div>
@@ -41,22 +44,30 @@ export default async function PlanosPage() {
                   Rubsax Transposer v1.4 — Transparência total para músicos e igrejas
                 </p>
               </div>
-            </div>
+            </Link>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <Link
+              href="/acervo"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sax-500/15 hover:bg-sax-500/25 text-sax-300 text-xs font-bold border border-sax-500/40"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-sax-400" />
+              <span>Acervo</span>
+            </Link>
             <Link
               href="/ajuda"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700"
             >
               <HelpCircle className="w-3.5 h-3.5 text-sax-400" />
-              <span>Guia de Uso &amp; FAQ</span>
+              <span>Ajuda</span>
             </Link>
             <Link
-              href="/?view=editor"
+              href="/editor"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold shadow-sm"
             >
-              <span>Abrir Editor</span>
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Abrir Transposer</span>
             </Link>
           </div>
         </div>

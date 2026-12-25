@@ -156,11 +156,11 @@ export default async function AjudaPage() {
           <div className="flex items-center gap-3">
             <SmartBackButton
               currentPath="/ajuda"
-              label="Voltar ao Editor"
-              fallbackHref="/?view=editor"
+              label="Voltar"
+              fallbackHref="/editor"
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs sm:text-sm font-bold border border-zinc-700 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
             />
-            <div className="flex items-center gap-2">
+            <Link href="/" className="flex items-center gap-2 hover:opacity-90 transition">
               <div className="w-8 h-8 rounded-lg bg-sax-500/15 border border-sax-500/40 flex items-center justify-center">
                 <HelpCircle className="w-4 h-4 text-sax-400" />
               </div>
@@ -172,16 +172,29 @@ export default async function AjudaPage() {
                   Rubsax Transposer v1.4 — Manual rápido do estúdio e FAQ
                 </p>
               </div>
-            </div>
+            </Link>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <Link
+              href="/acervo"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700"
+            >
+              <span>Acervo</span>
+            </Link>
+            <Link
+              href="/editor"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700"
+            >
+              <Sliders className="w-3.5 h-3.5 text-sax-400" />
+              <span>Transposer</span>
+            </Link>
             <Link
               href="/planos"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700"
             >
               <CreditCard className="w-3.5 h-3.5 text-sax-400" />
-              <span>Nossos Planos</span>
+              <span>Planos</span>
             </Link>
             <Link
               href="/conta"
@@ -222,9 +235,11 @@ export default async function AjudaPage() {
             <div className="p-3.5 rounded-2xl bg-studio-950/80 border border-zinc-800 space-y-1">
               <p className="font-bold text-white">Logo &amp; Navegação Rápida</p>
               <p className="text-zinc-400 leading-relaxed">
-                Clique na marca <strong>Rubsax Transposer</strong> para ir ao início sem perder sua
-                partitura em edição. Ao lado ficam os atalhos para <strong>Tutorial</strong>,{' '}
-                <strong>Planos</strong>, <strong>Ajuda / FAQ</strong>, <strong>Catálogo</strong> e{' '}
+                Clique na marca <strong>Rubsax</strong> para voltar à vitrine inicial (
+                <code className="text-sax-300">/</code>) e acesse o estúdio de transposição sempre
+                em <strong>Transposer</strong> (<code className="text-sax-300">/editor</code>). Ao
+                lado ficam os atalhos para <strong>Acervo</strong>, <strong>Planos</strong>,{' '}
+                <strong>Ajuda / FAQ</strong>, <strong>Catálogo</strong> e{' '}
                 <strong>Loja Oficial</strong>.
               </p>
             </div>

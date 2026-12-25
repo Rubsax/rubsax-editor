@@ -11,9 +11,11 @@ function formatBrl(val: number): string {
   return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 import {
+  ArrowRight,
   Check,
   Crown,
   ExternalLink,
+  FolderOpen,
   HelpCircle,
   Lock,
   LogIn,
@@ -123,13 +125,45 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
             </Link>
           )}
           <Link
-            href="/?view=editor"
+            href="/editor"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700"
           >
             <Sliders className="w-3.5 h-3.5 text-sax-400" />
             <span>Ir ao Editor</span>
           </Link>
         </div>
+      </div>
+
+      {/* Destaque de benefício cruzado: Acervo Rubsax já inclui Transposer PRO */}
+      <div className="rounded-3xl bg-gradient-to-r from-sax-500/15 via-studio-900 to-studio-900 border-2 border-sax-500/50 p-5 sm:p-6 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 max-w-3xl">
+          <div className="w-11 h-11 rounded-2xl bg-sax-500/20 border border-sax-500/45 flex items-center justify-center shrink-0 mt-0.5">
+            <FolderOpen className="w-5 h-5 text-sax-400" />
+          </div>
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-sax-300">
+              <Sparkles className="w-3 h-3" />
+              <span>Benefício Cruzado do Ecossistema Rubsax</span>
+            </span>
+            <h3 className="text-sm sm:text-base font-extrabold text-white">
+              Dica importante: quem assina o Acervo Rubsax já ganha o Rubsax Transposer PRO incluso!
+            </h3>
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              Os planos abaixo são exclusivos para uso avulso ou mensal apenas do editor Transposer.
+              Se você também quer partituras prontas no Google Drive (PDF + playback MP3 +{' '}
+              <code className="text-sax-300">.mscz</code>), qualquer assinatura mensal do{' '}
+              <strong>Acervo Rubsax</strong> (a partir de R$ 19,90/mês) já libera o{' '}
+              <strong>Transposer PRO automaticamente</strong> — sem pagar duas assinaturas separadas.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/acervo"
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-sax-500/20 shrink-0 active:scale-[0.97] transition"
+        >
+          <span>Ver Planos do Acervo</span>
+          <ArrowRight className="w-4 h-4" />
+        </Link>
       </div>
 
       {/* Cards dos 4 Planos */}
@@ -163,7 +197,7 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
             </ul>
           </div>
           <Link
-            href="/?view=editor"
+            href="/editor"
             className="w-full py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-extrabold border border-zinc-700 text-center"
           >
             Testar no Editor
@@ -210,7 +244,7 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
             </button>
           ) : (
             <Link
-              href="/?view=editor"
+              href="/editor"
               className="w-full py-2.5 px-4 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 text-xs font-extrabold border border-sky-500/40 text-center"
             >
               Usar no Editor
@@ -247,7 +281,7 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
             </ul>
           </div>
           <Link
-            href="/?view=editor"
+            href="/editor"
             className="w-full py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-300 text-xs font-extrabold border border-amber-500/40 text-center"
           >
             Enviar Música para Desbloquear
@@ -288,7 +322,7 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
           </div>
           {isMonthlyPro ? (
             <Link
-              href="/?view=editor"
+              href="/editor"
               className="w-full py-2.5 px-4 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold text-center"
             >
               Plano PRO Ativo • Ir ao Editor

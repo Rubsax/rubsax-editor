@@ -81,7 +81,7 @@ export default function RecentProjectsPanel({
       return;
     }
     setActiveTabProjectHash(key);
-    router.push('/?view=editor');
+    router.push('/editor');
   };
 
   const handleDelete = async (proj: SavedWorkspaceSession) => {
@@ -139,7 +139,7 @@ export default function RecentProjectsPanel({
               if (onGoToEditor) {
                 onGoToEditor();
               } else {
-                router.push('/?view=editor');
+                router.push('/editor');
               }
             }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sax-500 hover:bg-sax-400 text-studio-950 text-xs font-extrabold active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"

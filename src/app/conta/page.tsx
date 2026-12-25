@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AccountPanelContent } from '@/components/AccountModal';
 import { useAuth } from '@/components/AuthProvider';
@@ -76,12 +77,12 @@ export default function ContaPage() {
             <SmartBackButton
               currentPath="/conta"
               label="Voltar"
-              fallbackHref="/?view=editor"
+              fallbackHref="/editor"
             />
             <span className="text-zinc-700">|</span>
-            <a
-              href="/?view=home"
-              title="Ir para a Tela Inicial"
+            <Link
+              href="/"
+              title="Ir para a Página Inicial Rubsax"
               className="inline-flex items-center gap-2 hover:opacity-90 transition"
             >
               <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-sax-400 to-sax-600 p-0.5 flex items-center justify-center overflow-hidden">
@@ -93,11 +94,24 @@ export default function ContaPage() {
                 />
               </span>
               <span className="text-xs font-extrabold tracking-tight text-white hidden sm:inline">
-                RUBSAX <span className="text-sax-400">TRANSPOSER</span>
+                RUBSAX <span className="text-sax-400">ECOSSISTEMA</span>
               </span>
-            </a>
+            </Link>
           </div>
-          <span className="text-xs font-extrabold text-white">Área do Cliente</span>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/acervo"
+              className="text-xs font-bold text-zinc-300 hover:text-sax-300 px-2.5 py-1 rounded-lg hover:bg-zinc-800 transition"
+            >
+              Acervo
+            </Link>
+            <Link
+              href="/editor"
+              className="text-xs font-bold text-sax-300 hover:text-sax-200 px-2.5 py-1 rounded-lg bg-sax-500/10 border border-sax-500/30 transition"
+            >
+              Transposer
+            </Link>
+          </div>
         </div>
       </header>
 

@@ -64,7 +64,7 @@ export default function EcosystemFooter({ supportLinks }: EcosystemFooterProps) 
                     Rubsax <span className="text-sax-400">Partituras</span>
                   </h3>
                   <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-semibold">
-                    RUBSAX TRANSPOSER
+                    ACERVO &amp; TRANSPOSER
                   </span>
                 </div>
               </div>
@@ -89,6 +89,24 @@ export default function EcosystemFooter({ supportLinks }: EcosystemFooterProps) 
                     <Info className="w-3.5 h-3.5 text-sax-400 shrink-0" />
                     <span>Sobre Nós (Nossa Missão)</span>
                   </button>
+                </li>
+                <li>
+                  <Link
+                    href="/"
+                    className="inline-flex items-center gap-2 text-zinc-300 hover:text-sax-300 transition"
+                  >
+                    <Info className="w-3.5 h-3.5 text-sax-400 shrink-0" />
+                    <span>Início (Vitrine)</span>
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/editor"
+                    className="inline-flex items-center gap-2 text-zinc-300 hover:text-sax-300 transition"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-sax-400 shrink-0" />
+                    <span>Rubsax Transposer (Editor)</span>
+                  </Link>
                 </li>
                 <li>
                   <Link
@@ -263,11 +281,13 @@ export default function EcosystemFooter({ supportLinks }: EcosystemFooterProps) 
                 para músicos em todo o Brasil.
               </p>
               <p>
-                Nosso ecossistema — composto pelo <strong className="text-white">Rubsax Transposer</strong>,
-                pelo Catálogo Oficial e pela Loja Oficial — atende saxofonistas, instrumentistas de
-                sopro (trompete, clarinete, flauta, trombone), cordas (violino, violoncelo),
-                tecladistas, bandas e ministérios de música que precisam adaptar tonalidades, extrair
-                pautas específicas, ajustar quebras de compasso e imprimir PDFs limpos em segundos.
+                Nosso ecossistema — composto pelo <strong className="text-white">Acervo Rubsax por Assinatura</strong>,
+                pelo <strong className="text-white">Rubsax Transposer</strong>, pelo Catálogo
+                Oficial e pela Loja Oficial — atende saxofonistas, instrumentistas de sopro
+                (trompete, clarinete, flauta, trombone), cordas (violino, violoncelo), tecladistas,
+                bandas e ministérios de música que precisam de partituras prontas, adaptar
+                tonalidades, extrair pautas específicas, ajustar quebras de compasso e imprimir PDFs
+                limpos em segundos.
               </p>
               <p>
                 Valorizamos a fidelidade gráfica da escrita musical, o respeito aos acidentes e

@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import EcosystemFooter from '@/components/EcosystemFooter';
 import SmartBackButton from '@/components/SmartBackButton';
 import { getAppSettings } from '@/lib/settings';
 import { FileText } from 'lucide-react';
@@ -6,9 +8,9 @@ import { FileText } from 'lucide-react';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Termos de Uso | Rubsax Transposer',
+  title: 'Termos de Uso | Acervo Rubsax & Rubsax Transposer',
   description:
-    'Termos de Uso, Direitos Autorais (Lei nº 9.610/98), Modo Gratuito, planos Avulso 24h e Mensal, política de reembolso (Art. 49 CDC) e suporte técnico do Rubsax Transposer.',
+    'Termos de Uso, Direitos Autorais (Lei nº 9.610/98), Assinatura do Acervo Rubsax no Google Drive, Modo Gratuito, planos do Rubsax Transposer, reembolso (Art. 49 CDC) e suporte técnico.',
   alternates: {
     canonical: 'https://app.rubsax.com.br/termos',
   },
@@ -18,6 +20,10 @@ export default async function TermosPage() {
   const settings = await getAppSettings();
   const { cooldown_days: cooldownDays, unlock_hours: unlockHours } = settings.free_pass;
   const cooldownLabel = `${cooldownDays} ${cooldownDays === 1 ? 'dia' : 'dias'}`;
+  const graceDays = settings.acervo_config.grace_days || 3;
+  const emailCooldownDays = settings.acervo_config.email_change_cooldown_days || 30;
+  const selectionCooldownDays =
+    settings.acervo_config.selection_change_cooldown_days || 30;
 
   return (
     <div className="min-h-screen bg-studio-950 text-zinc-200 flex flex-col">
@@ -26,11 +32,14 @@ export default async function TermosPage() {
           <SmartBackButton
             currentPath="/termos"
             label="Voltar"
-            fallbackHref="/?view=editor"
+            fallbackHref="/"
           />
-          <span className="text-[11px] font-semibold text-zinc-400">
+          <Link
+            href="/"
+            className="text-[11px] font-semibold text-zinc-400 hover:text-sax-300 transition"
+          >
             Rubsax Partituras • Termos
-          </span>
+          </Link>
         </div>
       </header>
 
@@ -41,10 +50,10 @@ export default async function TermosPage() {
             <span>Condições de Uso do Serviço</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            Termos de Uso — Rubsax Transposer
+            Termos de Uso — Acervo Rubsax &amp; Rubsax Transposer
           </h1>
           <p className="text-xs sm:text-sm text-zinc-400">
-            Última atualização: Novembro de 2026 • Serviço operado por Rubsax Partituras
+            Última atualização: Dezembro de 2026 • Serviço operado por Rubsax Partituras
           </p>
         </div>
 
@@ -100,13 +109,14 @@ export default async function TermosPage() {
               seguintes condições técnicas:
               <ul className="list-disc pl-5 mt-1.5 space-y-1 text-zinc-400">
                 <li>
-                  Apenas a gaveta <strong className="text-zinc-200">Transposição &amp; Oitava</strong>{' '}
-                  fica habilitada (as gavetas de Cifras, Cabeçalho/Textos, Escala, Quebra Manual e
-                  Pautas Internas são exclusivas dos planos pagos);
+                  Apenas as gavetas <strong className="text-zinc-200">Transposição &amp; Oitava</strong>{' '}
+                  e <strong className="text-zinc-200">Quebras de Compasso/Página</strong> (iniciando
+                  em modo automático) ficam habilitadas; as gavetas de Cifras, Cabeçalho/Textos,
+                  Escala e Pautas Internas são exclusivas dos planos pagos;
                 </li>
                 <li>
-                  A <strong className="text-zinc-200">quebra de compasso é automática</strong> na
-                  visualização e no PDF gerado;
+                  Na visualização e no PDF gratuito, apenas a 1ª parte (ou Piano Pauta Dupla) é
+                  exibida;
                 </li>
                 <li>
                   Os PDFs gerados pelo Passe Gratuito incluem um{' '}
@@ -146,24 +156,95 @@ export default async function TermosPage() {
 
         <section className="space-y-3 text-sm leading-relaxed text-zinc-300">
           <h2 className="text-lg font-bold text-sax-400">
-            4. Direito de Arrependimento e Reembolso (Art. 49 do CDC)
+            4. Assinatura Mensal do Acervo Rubsax (Google Drive + Transposer PRO)
+          </h2>
+          <p>
+            A assinatura do <strong className="text-white">Acervo Rubsax</strong> (níveis{' '}
+            <em>Essencial</em>, <em>Completo</em> e <em>Master</em>) rege-se pelas seguintes
+            condições específicas:
+          </p>
+          <ul className="list-disc pl-6 space-y-2 text-zinc-400">
+            <li>
+              <strong className="text-zinc-200">Licença Pessoal e Intransferível:</strong> o acesso
+              às pastas e arquivos do acervo é estritamente individual. É expressamente proibida a
+              revenda, rateio, hospedagem pública, compartilhamento ou redistribuição de PDFs,
+              playbacks MP3 e arquivos <code className="text-sax-300">.mscz</code> em grupos de
+              mensagens, redes sociais, fóruns ou drives de terceiros, sob pena de revogação
+              imediata do acesso e responsabilização nos termos da Lei nº 9.610/98.
+            </li>
+            <li>
+              <strong className="text-zinc-200">Entrega via Google Drive (Somente Leitura):</strong>{' '}
+              os arquivos são entregues por meio de pastas restritas no Google Drive em permissão
+              exclusiva de leitura (<code className="text-sax-300">reader</code>), vinculada ao{' '}
+              <code className="text-sax-300">google_drive_email</code> (conta Google válida)
+              informado pelo assinante no momento da contratação.
+            </li>
+            <li>
+              <strong className="text-zinc-200">
+                Cobrança Mensal, Sem Plano Anual e Sem Trial:
+              </strong>{' '}
+              o Acervo opera exclusivamente em ciclos mensais sem fidelidade, por{' '}
+              <strong className="text-white">Cartão de Crédito recorrente</strong> via Mercado Pago
+              ou <strong className="text-white">Pix avulso de 30 dias</strong> (sem débito
+              automático). Não há plano anual nem período de teste grátis (<em>trial</em>) no
+              Acervo; a experimentação gratuita do ecossistema ocorre pelo Rubsax Transposer em{' '}
+              <Link href="/editor" className="text-sax-400 hover:underline">
+                /editor
+              </Link>
+              .
+            </li>
+            <li>
+              <strong className="text-zinc-200">
+                Tolerância de Atraso, Cancelamento e Revogação Automática:
+              </strong>{' '}
+              em caso de falha na renovação do cartão recorrente, é concedido prazo de tolerância
+              de <strong className="text-white">{graceDays} dias</strong> (<em>past_due</em>) para
+              regularização sem interrupção de acesso. O assinante pode cancelar a renovação em 1
+              clique pela área <Link href="/acervo" className="text-sax-400 hover:underline">/acervo</Link>,
+              mantendo o acesso integral até o último dia do ciclo já pago. Encerrado o período
+              pago ou a tolerância sem renovação, as permissões no Google Drive são revogadas
+              automaticamente.
+            </li>
+            <li>
+              <strong className="text-zinc-200">Intervalo (Cooldown) para Alterações:</strong>{' '}
+              para manter a integridade operacional do compartilhamento no Google Drive, a troca do
+              e-mail Google vinculado respeita intervalo mínimo de{' '}
+              <strong className="text-white">{emailCooldownDays} dias</strong>, e a troca de
+              pacote/afinação dentro do mesmo nível (nos planos Essencial e Completo) respeita
+              intervalo mínimo de{' '}
+              <strong className="text-white">{selectionCooldownDays} dias</strong>.
+            </li>
+            <li>
+              <strong className="text-zinc-200">Benefício Cruzado — Transposer PRO Incluso:</strong>{' '}
+              enquanto a assinatura do Acervo estiver ativa (ou dentro do ciclo pago/tolerância), o
+              assinante recebe acesso PRO completo ao <strong className="text-white">Rubsax Transposer</strong>{' '}
+              em <Link href="/editor" className="text-sax-400 hover:underline">/editor</Link> sem
+              custo adicional.
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-3 text-sm leading-relaxed text-zinc-300">
+          <h2 className="text-lg font-bold text-sax-400">
+            5. Direito de Arrependimento e Reembolso (Art. 49 do CDC)
           </h2>
           <p>
             Garantimos o direito de arrependimento e reembolso integral dentro do prazo de{' '}
             <strong className="text-white">7 (sete) dias</strong> a contar da contratação, nos
             termos do Art. 49 do Código de Defesa do Consumidor. Ao confirmar um estorno, o acesso
-            correspondente é encerrado automaticamente.
+            correspondente (Transposer e/ou pastas do Acervo no Google Drive) é encerrado
+            automaticamente.
           </p>
         </section>
 
         <section className="space-y-3 text-sm leading-relaxed text-zinc-300">
-          <h2 className="text-lg font-bold text-sax-400">5. Escopo do Suporte Técnico</h2>
+          <h2 className="text-lg font-bold text-sax-400">6. Escopo do Suporte Técnico</h2>
           <p>
             Os planos oferecem suporte <strong className="text-white">estritamente técnico</strong>{' '}
-            relacionado ao funcionamento da plataforma, login, pagamentos e geração automática de
-            arquivos. Não está incluído serviço manual ou personalizado de transcrição, revisão ou
-            edição musical sob medida por parte da equipe Rubsax. Para atendimento técnico, entre em
-            contato pelo e-mail{' '}
+            relacionado ao funcionamento da plataforma, login, pagamentos, sincronização das pastas
+            do Google Drive e geração automática de arquivos. Não está incluído serviço manual ou
+            personalizado de transcrição, revisão ou edição musical sob medida por parte da equipe
+            Rubsax. Para atendimento técnico, entre em contato pelo e-mail{' '}
             <a
               href="mailto:contato@rubsax.com.br"
               className="text-sax-400 hover:underline font-semibold"
@@ -174,6 +255,8 @@ export default async function TermosPage() {
           </p>
         </section>
       </main>
+
+      <EcosystemFooter supportLinks={settings.support_links} />
     </div>
   );
 }

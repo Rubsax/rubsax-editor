@@ -544,7 +544,7 @@ export default function RubsaxWorkspace() {
         hasExplicitViewChoiceRef.current = true;
         setWorkspaceView('editor');
         if (typeof window !== 'undefined') {
-          window.history.replaceState(null, '', '/?view=editor');
+          window.history.replaceState(null, '', '/editor');
         }
       }
 
@@ -606,7 +606,7 @@ export default function RubsaxWorkspace() {
       if (cancelled) return;
 
       if (!hasExplicitViewChoiceRef.current) {
-        if (urlView === 'home') {
+        if (urlView === 'home' || urlView === 'upload') {
           setWorkspaceView('welcome');
         } else if (urlView === 'editor' || matchingActiveProject) {
           setWorkspaceView('editor');
@@ -628,7 +628,7 @@ export default function RubsaxWorkspace() {
   // Registra navegação interna para o botão inteligente "Voltar"
   useEffect(() => {
     if (isRestoringSession) return;
-    recordInternalRoute(workspaceView === 'editor' ? '/?view=editor' : '/?view=home');
+    recordInternalRoute('/editor');
   }, [workspaceView, isRestoringSession]);
 
   // Auto-salva a partitura e edições atuais na lista de Projetos Recentes do IndexedDB (nunca salva o arquivo Demo)
@@ -748,7 +748,7 @@ export default function RubsaxWorkspace() {
     hasExplicitViewChoiceRef.current = true;
     setWorkspaceView('welcome');
     if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', '/?view=home');
+      window.history.replaceState(null, '', '/editor?view=upload');
     }
   }, []);
 
@@ -756,7 +756,7 @@ export default function RubsaxWorkspace() {
     hasExplicitViewChoiceRef.current = true;
     setWorkspaceView('editor');
     if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', '/?view=editor');
+      window.history.replaceState(null, '', '/editor');
     }
   }, []);
 
@@ -1017,7 +1017,7 @@ export default function RubsaxWorkspace() {
         setWorkspaceView('editor');
         setLoadingReason('initial');
         if (typeof window !== 'undefined') {
-          window.history.replaceState(null, '', '/?view=editor');
+          window.history.replaceState(null, '', '/editor');
         }
         setRenderVersion((v) => v + 1);
       } catch (err: unknown) {
@@ -2127,11 +2127,10 @@ export default function RubsaxWorkspace() {
       {/* BARRA SUPERIOR PRINCIPAL: RUBSAX TRANSPOSER v1.3 + Ecossistema + Auth/Dev + Tonalidade + Ações */}
       <header className="sticky top-0 z-30 bg-studio-900/95 backdrop-blur-md border-b border-zinc-800 px-3 sm:px-5 py-2.5 shadow-lg">
         <div className="max-w-[1800px] mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          {/* Logo & Marca Oficial (clicável para ir à Tela Inicial sem perder a partitura) */}
-          <button
-            type="button"
-            onClick={handleGoWelcome}
-            title="Ir para a Tela Inicial"
+          {/* Logo & Marca Oficial (clicável para ir à Vitrine Inicial /) */}
+          <Link
+            href="/"
+            title="Ir para a Vitrine Inicial Rubsax"
             className="flex items-center gap-2.5 text-left rounded-xl hover:opacity-90 active:scale-[0.98] active:brightness-90 transition-all duration-75 touch-manipulation focus:outline-none"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sax-400 to-sax-600 p-1 flex items-center justify-center shadow-md shadow-sax-500/20 overflow-hidden shrink-0">
@@ -2155,11 +2154,11 @@ export default function RubsaxWorkspace() {
                 Transposição precisa com fidelidade original • Formatos aceitos: .mscz, .mscx, .xml, .mxl
               </p>
             </div>
-          </button>
+          </Link>
 
           {/* Botões do Ecossistema Rubsax + Tutorial + Planos + Ajuda + Conta / Modo Dev */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-            {workspaceView === 'welcome' && (
+            {workspaceView === 'welcome' ? (
               <button
                 type="button"
                 onClick={handleGoEditor}
@@ -2168,7 +2167,16 @@ export default function RubsaxWorkspace() {
                 <Sliders className="w-3.5 h-3.5" />
                 <span>{analysis ? 'Voltar ao Editor' : 'Ir ao Editor'}</span>
               </button>
-            )}
+            ) : !analysis ? (
+              <button
+                type="button"
+                onClick={handleGoWelcome}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700 hover:border-sax-500/50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
+              >
+                <Upload className="w-3.5 h-3.5 text-sax-400" />
+                <span className="hidden sm:inline">Tela de Envio</span>
+              </button>
+            ) : null}
 
             {tutorialVideoId && (
               <button
@@ -2202,14 +2210,14 @@ export default function RubsaxWorkspace() {
               className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700 hover:border-sax-500/50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
             >
               <HelpCircle className="w-3.5 h-3.5 text-sax-400" />
-              <span>Ajuda / FAQ</span>
+              <span>Ajuda</span>
             </Link>
 
             <a
               href={appSettings.support_links.catalog_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700 hover:border-sax-500/50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700 hover:border-sax-500/50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
             >
               <BookOpen className="w-3.5 h-3.5 text-sax-400" />
               <span>Catálogo</span>
@@ -2219,7 +2227,7 @@ export default function RubsaxWorkspace() {
               href={appSettings.support_links.store_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-sax-500/20 hover:bg-sax-500/30 text-sax-300 text-xs font-extrabold border border-sax-500/50 shadow-sm active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-sax-500/20 hover:bg-sax-500/30 text-sax-300 text-xs font-extrabold border border-sax-500/50 shadow-sm active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
             >
               <ShoppingCart className="w-3.5 h-3.5 text-sax-400" />
               <span>Loja Oficial</span>
@@ -2332,6 +2340,14 @@ export default function RubsaxWorkspace() {
                           </span>
                         )}
                       </button>
+                      <Link
+                        href="/"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="w-full px-3.5 py-2 hover:bg-zinc-800 text-zinc-200 font-semibold flex items-center gap-2"
+                      >
+                        <Music className="w-3.5 h-3.5 text-sax-400" />
+                        <span>Início (Vitrine)</span>
+                      </Link>
                       <Link
                         href="/acervo"
                         onClick={() => setUserMenuOpen(false)}
@@ -4998,6 +5014,14 @@ export default function RubsaxWorkspace() {
                 )}
               </button>
               <Link
+                href="/"
+                onClick={() => setUserMenuOpen(false)}
+                className="w-full px-3.5 py-3 rounded-xl hover:bg-zinc-800 text-zinc-100 font-bold flex items-center gap-2.5 active:scale-[0.98] active:brightness-90 transition-all duration-75 touch-manipulation"
+              >
+                <Music className="w-4 h-4 text-sax-400" />
+                <span>Início (Vitrine)</span>
+              </Link>
+              <Link
                 href="/acervo"
                 onClick={() => setUserMenuOpen(false)}
                 className="w-full px-3.5 py-3 rounded-xl hover:bg-zinc-800 text-zinc-100 font-bold flex items-center gap-2.5 active:scale-[0.98] active:brightness-90 transition-all duration-75 touch-manipulation"
@@ -5005,6 +5029,28 @@ export default function RubsaxWorkspace() {
                 <FolderOpen className="w-4 h-4 text-sax-400" />
                 <span>Meu Acervo</span>
               </Link>
+              <a
+                href={appSettings.support_links.catalog_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setUserMenuOpen(false)}
+                className="w-full px-3.5 py-3 rounded-xl hover:bg-zinc-800 text-zinc-200 font-semibold flex items-center gap-2.5"
+              >
+                <BookOpen className="w-4 h-4 text-sax-400" />
+                <span>Catálogo Oficial</span>
+                <ExternalLink className="w-3 h-3 opacity-60 ml-auto" />
+              </a>
+              <a
+                href={appSettings.support_links.store_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setUserMenuOpen(false)}
+                className="w-full px-3.5 py-3 rounded-xl hover:bg-zinc-800 text-sax-300 font-bold flex items-center gap-2.5"
+              >
+                <ShoppingCart className="w-4 h-4 text-sax-400" />
+                <span>Loja Oficial</span>
+                <ExternalLink className="w-3 h-3 opacity-60 ml-auto" />
+              </a>
               <Link
                 href="/conta"
                 onClick={() => setUserMenuOpen(false)}
@@ -5042,7 +5088,7 @@ export default function RubsaxWorkspace() {
           setAuthModalOpen(false);
           setPendingPlanIntent(null);
         }}
-        googleNextPath={workspaceView === 'editor' ? '/?view=editor' : '/'}
+        googleNextPath="/editor"
         onAuthenticated={(u) => {
           setAuthUser(u);
           setAuthUserImmediate(u);

@@ -10,6 +10,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
+      url: 'https://app.rubsax.com.br/editor',
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.95,
+    },
+    {
       url: 'https://app.rubsax.com.br/acervo',
       lastModified: now,
       changeFrequency: 'weekly',

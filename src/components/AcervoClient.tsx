@@ -183,6 +183,7 @@ export default function AcervoClient({
     text: string;
   } | null>(null);
   const returnReconciledRef = useRef<boolean>(false);
+  const planPreselectedRef = useRef<boolean>(false);
 
   // Estado dos formulários do assinante ativo
   const [newDriveEmail, setNewDriveEmail] = useState<string>('');
@@ -314,6 +315,54 @@ export default function AcervoClient({
 
     void reconcileReturn();
   }, [loadAcervoMe, refreshAuth]);
+
+  // Exibir erro caso o login OAuth retorne com ?auth_error=...
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const authErr = params.get('auth_error');
+    if (authErr) {
+      setReturnBanner({
+        type: 'err',
+        text: `Não foi possível concluir o login (${authErr}). Tente novamente.`,
+      });
+    }
+  }, []);
+
+  // Pré-selecionar nível vindo da Home (?plan=essencial|completo|master)
+  useEffect(() => {
+    if (
+      loading ||
+      isEntitled ||
+      planPreselectedRef.current ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+    const rawPlan = new URLSearchParams(window.location.search)
+      .get('plan')
+      ?.trim()
+      .toLowerCase();
+    if (rawPlan !== 'essencial' && rawPlan !== 'completo' && rawPlan !== 'master') {
+      return;
+    }
+    planPreselectedRef.current = true;
+    setSelectedPlanSlug(rawPlan);
+    setShowcaseMsg(null);
+    if (rawPlan === 'master') {
+      setSelectedPack('master');
+      setSelectedTuning('completo');
+    } else if (rawPlan === 'completo') {
+      setSelectedPack('');
+      setSelectedTuning('completo');
+    } else {
+      setSelectedPack('');
+      setSelectedTuning('');
+    }
+    setTimeout(() => {
+      configSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+  }, [loading, isEntitled]);
 
   // Polling automático do Pix (a cada 3,5s)
   useEffect(() => {
@@ -957,7 +1006,7 @@ export default function AcervoClient({
           continue usando normalmente o Rubsax Transposer!
         </p>
         <Link
-          href="/?view=editor"
+          href="/editor"
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold"
         >
           <Sliders className="w-4 h-4" />
@@ -1064,7 +1113,7 @@ export default function AcervoClient({
 
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
               <Link
-                href="/?view=editor"
+                href="/editor"
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-sax-500/25 active:scale-[0.97] transition"
               >
                 <Sliders className="w-4 h-4" />

@@ -9,7 +9,7 @@ import {
 } from '@/lib/acervo';
 import { getAppSettings } from '@/lib/settings';
 import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
-import { FolderOpen, Sliders } from 'lucide-react';
+import { BookOpen, FolderOpen, HelpCircle, ShoppingCart, Sliders } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +17,9 @@ export const metadata = {
   title: 'Acervo Rubsax | Área de Assinantes e Planos Mensais',
   description:
     'Assine o Acervo Rubsax (Essencial, Completo ou Master) com partituras em PDF, playback MP3, editável .mscz e Rubsax Transposer PRO incluso.',
+  alternates: {
+    canonical: 'https://app.rubsax.com.br/acervo',
+  },
 };
 
 async function fetchActivePlans(): Promise<AcervoPlanoRow[]> {
@@ -50,11 +53,12 @@ export default async function AcervoPage() {
             <SmartBackButton
               currentPath="/acervo"
               label="Voltar"
-              fallbackHref="/?view=editor"
+              fallbackHref="/"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700"
             />
             <Link
-              href="/?view=home"
+              href="/"
+              title="Ir para a Página Inicial Rubsax"
               className="flex items-center gap-2.5 hover:opacity-90 transition"
             >
               <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-sax-400 to-sax-600 p-0.5 flex items-center justify-center overflow-hidden shadow">
@@ -76,9 +80,40 @@ export default async function AcervoPage() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <Link
-              href="/?view=editor"
+              href="/"
+              className="hidden md:inline-flex items-center px-3 py-2 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 text-xs font-bold border border-zinc-700 transition"
+            >
+              Início
+            </Link>
+            <Link
+              href="/ajuda"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 text-xs font-bold border border-zinc-700 transition"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-sax-400" />
+              <span>Ajuda</span>
+            </Link>
+            <a
+              href={settings.support_links.catalog_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 text-xs font-bold border border-zinc-700 transition"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-sax-400" />
+              <span>Catálogo</span>
+            </a>
+            <a
+              href={settings.support_links.store_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sax-500/15 hover:bg-sax-500/25 text-sax-300 text-xs font-bold border border-sax-500/40 transition"
+            >
+              <ShoppingCart className="w-3.5 h-3.5 text-sax-400" />
+              <span>Loja Oficial</span>
+            </a>
+            <Link
+              href="/editor"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold shadow-sm"
             >
               <Sliders className="w-3.5 h-3.5" />

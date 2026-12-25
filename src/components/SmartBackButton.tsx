@@ -15,7 +15,7 @@ interface SmartBackButtonProps {
 export default function SmartBackButton({
   currentPath,
   label = 'Voltar',
-  fallbackHref = '/?view=editor',
+  fallbackHref = '/editor',
   className = 'inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-sax-400 hover:text-sax-300 transition',
 }: SmartBackButtonProps) {
   const router = useRouter();

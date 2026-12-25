@@ -420,11 +420,11 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
             <SmartBackButton
               currentPath="/admin"
               label="Voltar"
-              fallbackHref="/?view=editor"
+              fallbackHref="/editor"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 border border-zinc-700 transition"
             />
             <Link
-              href="/?view=home"
+              href="/"
               title="Ir para a Tela Inicial"
               className="w-8 h-8 rounded-xl bg-gradient-to-br from-sax-400 to-sax-600 p-1 flex items-center justify-center shadow-md overflow-hidden shrink-0 hover:opacity-90 transition"
             >
@@ -448,9 +448,16 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Link
-              href="/?view=editor"
+              href="/acervo"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 border border-zinc-700 transition"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-sax-400" />
+              <span>Acervo</span>
+            </Link>
+            <Link
+              href="/editor"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sax-500/15 hover:bg-sax-500/25 text-xs font-bold text-sax-300 border border-sax-500/40 transition"
             >
               <Sliders className="w-3.5 h-3.5" />

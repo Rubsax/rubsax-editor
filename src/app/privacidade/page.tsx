@@ -1,17 +1,24 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import EcosystemFooter from '@/components/EcosystemFooter';
 import SmartBackButton from '@/components/SmartBackButton';
+import { getAppSettings } from '@/lib/settings';
 import { ShieldCheck } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
-  title: 'Política de Privacidade e Cookies | Rubsax Transposer',
+  title: 'Política de Privacidade e Cookies | Acervo Rubsax & Rubsax Transposer',
   description:
-    'Política de Privacidade, Cookies e tratamento de dados pessoais em conformidade com a LGPD (Lei nº 13.709/2018) no Rubsax Transposer.',
+    'Política de Privacidade, Cookies e tratamento de dados pessoais (incluindo google_drive_email, logs de sincronização e eventos de pagamento) em conformidade com a LGPD (Lei nº 13.709/2018).',
   alternates: {
     canonical: 'https://app.rubsax.com.br/privacidade',
   },
 };
 
-export default function PrivacidadePage() {
+export default async function PrivacidadePage() {
+  const settings = await getAppSettings();
+
   return (
     <div className="min-h-screen bg-studio-950 text-zinc-200 flex flex-col">
       <header className="bg-studio-900 border-b border-zinc-800 px-4 sm:px-6 py-3.5">
@@ -19,11 +26,14 @@ export default function PrivacidadePage() {
           <SmartBackButton
             currentPath="/privacidade"
             label="Voltar"
-            fallbackHref="/?view=editor"
+            fallbackHref="/"
           />
-          <span className="text-[11px] font-semibold text-zinc-400">
+          <Link
+            href="/"
+            className="text-[11px] font-semibold text-zinc-400 hover:text-sax-300 transition"
+          >
             Rubsax Partituras • LGPD
-          </span>
+          </Link>
         </div>
       </header>
 
@@ -37,7 +47,7 @@ export default function PrivacidadePage() {
             Política de Privacidade e Cookies
           </h1>
           <p className="text-xs sm:text-sm text-zinc-400">
-            Última atualização: Novembro de 2026 • Aplicável ao domínio{' '}
+            Última atualização: Dezembro de 2026 • Aplicável ao domínio{' '}
             <strong className="text-zinc-200">app.rubsax.com.br</strong>
           </p>
         </div>
@@ -66,6 +76,37 @@ export default function PrivacidadePage() {
               </strong>{' '}
               utilizado estritamente para prevenção de fraude e criação abusiva de múltiplas contas
               no Modo Gratuito, sem jamais armazenar o endereço IP em texto puro no banco de dados.
+            </li>
+            <li>
+              <strong className="text-zinc-200">
+                E-mail Google para o Acervo (<code className="text-sax-300">google_drive_email</code>):
+              </strong>{' '}
+              ao assinar o Acervo Rubsax em <code className="text-sax-300">/acervo</code>, coletamos
+              o endereço de conta Google informado pelo assinante (e, em caso de troca, mantemos
+              temporariamente o e-mail anterior até a conclusão da revogação). Esse dado é usado{' '}
+              <strong className="text-white">
+                estritamente para conceder, atualizar e revogar permissões de leitor (
+                <code className="text-sax-300">reader</code>)
+              </strong>{' '}
+              nas pastas privadas do Google Drive correspondentes ao plano contratado via API
+              oficial.
+            </li>
+            <li>
+              <strong className="text-zinc-200">
+                Auditoria de Sincronização (<code className="text-sax-300">acervo_drive_sync_logs</code>):
+              </strong>{' '}
+              registramos logs técnicos contendo identificador da assinatura, ação executada
+              (<code className="text-sax-300">grant</code>/<code className="text-sax-300">revoke</code>),
+              e-mail Google vinculado, identificador da pasta, resultado e data/hora, para garantir
+              a entrega correta do acervo, prestar suporte técnico e evitar revogações indevidas.
+            </li>
+            <li>
+              <strong className="text-zinc-200">
+                Eventos de Pagamento (<code className="text-sax-300">eventos_pagamento_acervo</code>):
+              </strong>{' '}
+              armazenamos identificadores externos de notificações de pagamento e lembretes para
+              garantir <strong className="text-white">idempotência</strong> (prevenção de cobranças
+              ou envios duplicados), conciliação fiscal e segurança antifraude.
             </li>
           </ul>
         </section>
@@ -103,6 +144,18 @@ export default function PrivacidadePage() {
               <strong className="text-zinc-200">Mercado Pago:</strong> processamento seguro de
               pagamentos via Pix e Cartão de Crédito. Nosso servidor jamais armazena dados ou números
               de cartão de crédito.
+            </li>
+            <li>
+              <strong className="text-zinc-200">Google Workspace / Google Drive API:</strong>{' '}
+              utilizado exclusivamente para entrega das pastas privadas do Acervo Rubsax em modo
+              somente leitura ao <code className="text-sax-300">google_drive_email</code> do
+              assinante e posterior revogação automática após expiração ou troca de plano.
+            </li>
+            <li>
+              <strong className="text-zinc-200">Resend:</strong> envio de e-mails transacionais
+              relacionados à assinatura do Acervo (boas-vindas, avisos de atraso/tolerância,
+              lembretes de renovação Pix e encerramento) a partir de{' '}
+              <code className="text-sax-300">contato@rubsax.com.br</code>.
             </li>
             <li>
               <strong className="text-zinc-200">Hetzner Cloud / Cloudflare:</strong> infraestrutura de
@@ -157,6 +210,8 @@ export default function PrivacidadePage() {
           </p>
         </section>
       </main>
+
+      <EcosystemFooter supportLinks={settings.support_links} />
     </div>
   );
 }

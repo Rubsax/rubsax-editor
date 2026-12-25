@@ -176,7 +176,7 @@ export async function sendAcervoWelcomeOrRenewalEmail(params: {
 }): Promise<EmailSendResult> {
   const baseUrl = getAppBaseUrl();
   const acervoUrl = `${baseUrl}/acervo`;
-  const editorUrl = `${baseUrl}/?view=editor`;
+  const editorUrl = `${baseUrl}/editor`;
   const greeting = params.userName ? `Olá, ${params.userName}!` : 'Olá!';
   const validUntilStr = formatDatePtBr(params.validUntilIso);
   const packStr = getPackLabel(params.selectedPack);
@@ -386,7 +386,7 @@ export async function sendAcervoExpiredEmail(params: {
 }): Promise<EmailSendResult> {
   const baseUrl = getAppBaseUrl();
   const acervoUrl = `${baseUrl}/acervo`;
-  const editorUrl = `${baseUrl}/?view=editor`;
+  const editorUrl = `${baseUrl}/editor`;
   const greeting = params.userName ? `Olá, ${params.userName}!` : 'Olá!';
   const subject = `Sua assinatura do Acervo Rubsax ${params.planName} foi encerrada`;
 

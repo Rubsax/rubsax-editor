@@ -9,15 +9,18 @@ export const dynamic = 'force-dynamic';
 
 const SITE_URL = 'https://app.rubsax.com.br';
 const SITE_TITLE =
-  'Rubsax Transposer | Transpositor de Partituras Online (MuseScore e PDF)';
+  'Rubsax — Acervo de Partituras por Assinatura & Rubsax Transposer';
 const SITE_DESCRIPTION =
-  'Transpositor de partituras online profissional da Rubsax Partituras. Mude o tom de partituras (.mscz, .mscx, .xml) para Sax Alto, Sax Tenor, Trompete, Clarinete, Flauta, Violino e Piano e baixe em PDF com fidelidade total.';
+  'Assine o Acervo Rubsax no Google Drive (partituras em PDF, playback MP3 e editável .mscz para Sax, Trompete, Clarinete, Flauta, Trombone, Violino e Piano) com o Rubsax Transposer PRO incluso, ou transponha partituras online gratuitamente.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   keywords: [
+    'acervo rubsax',
+    'assinatura de partituras',
+    'partituras gospel pdf mp3 mscz',
     'transpositor de partituras',
     'transpor partitura online',
     'mudar tom de partitura',
@@ -26,6 +29,7 @@ export const metadata: Metadata = {
     'transpor musescore',
     'partitura sax alto',
     'partitura trompete',
+    'harpa cristã partituras',
   ],
   alternates: {
     canonical: SITE_URL,
@@ -34,7 +38,7 @@ export const metadata: Metadata = {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     url: SITE_URL,
-    siteName: 'RUBSAX TRANSPOSER',
+    siteName: 'Rubsax Partituras & Rubsax Transposer',
     locale: 'pt_BR',
     type: 'website',
     images: [
@@ -42,7 +46,7 @@ export const metadata: Metadata = {
         url: '/icon.png?v=2',
         width: 512,
         height: 512,
-        alt: 'Rubsax Transposer - Rubsax Partituras',
+        alt: 'Rubsax — Acervo de Partituras & Rubsax Transposer',
       },
     ],
   },
@@ -66,14 +70,14 @@ export const metadata: Metadata = {
 const webAppStructuredData = {
   '@context': 'https://schema.org',
   '@type': 'WebApplication',
-  name: 'RUBSAX TRANSPOSER',
-  alternateName: 'Transpositor de Partituras Rubsax',
+  name: 'Rubsax — Acervo de Partituras & Rubsax Transposer',
+  alternateName: 'RUBSAX TRANSPOSER',
   url: SITE_URL,
   applicationCategory: 'MultimediaApplication',
   operatingSystem: 'All',
   inLanguage: 'pt-BR',
   description:
-    'Ferramenta online para transposição e edição de partituras nos formatos MuseScore e MusicXML.',
+    'Ecossistema Rubsax com assinatura mensal do Acervo de Partituras no Google Drive (PDF, MP3 e .mscz) e ferramenta online Rubsax Transposer para transposição e edição de partituras.',
 };
 
 export default async function RootLayout({

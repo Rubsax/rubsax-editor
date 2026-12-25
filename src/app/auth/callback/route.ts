@@ -32,6 +32,25 @@ function getSafeNextPath(rawNext: string | null): string {
   return rawNext;
 }
 
+function buildAuthErrorRedirectUrl(
+  baseOrigin: string,
+  nextPath: string,
+  errorCode: string
+): URL {
+  let targetPath = '/';
+  try {
+    const parsed = new URL(nextPath, baseOrigin);
+    if (parsed.pathname && parsed.pathname.startsWith('/') && !parsed.pathname.startsWith('//')) {
+      targetPath = parsed.pathname;
+    }
+  } catch {
+    targetPath = '/';
+  }
+  const url = new URL(targetPath, baseOrigin);
+  url.searchParams.set('auth_error', errorCode);
+  return url;
+}
+
 export async function GET(req: NextRequest) {
   const baseOrigin = getSafeBaseOrigin(req);
   const code = req.nextUrl.searchParams.get('code');
@@ -42,7 +61,7 @@ export async function GET(req: NextRequest) {
 
   if (errorDesc) {
     return NextResponse.redirect(
-      new URL(`/?auth_error=${encodeURIComponent(errorDesc)}`, baseOrigin)
+      buildAuthErrorRedirectUrl(baseOrigin, nextPath, errorDesc)
     );
   }
 
@@ -53,7 +72,7 @@ export async function GET(req: NextRequest) {
 
     if (!supabaseUrl || !anonKey) {
       return NextResponse.redirect(
-        new URL('/?auth_error=configuracao_ausente', baseOrigin)
+        buildAuthErrorRedirectUrl(baseOrigin, nextPath, 'configuracao_ausente')
       );
     }
 
@@ -72,7 +91,7 @@ export async function GET(req: NextRequest) {
         const errBody = await tokenRes.text().catch(() => '');
         console.error('Supabase PKCE exchange failed:', tokenRes.status, errBody);
         return NextResponse.redirect(
-          new URL('/?auth_error=falha_login_google', baseOrigin)
+          buildAuthErrorRedirectUrl(baseOrigin, nextPath, 'falha_login_google')
         );
       }
 
@@ -84,7 +103,7 @@ export async function GET(req: NextRequest) {
 
       if (!sessionData.access_token) {
         return NextResponse.redirect(
-          new URL('/?auth_error=token_invalido', baseOrigin)
+          buildAuthErrorRedirectUrl(baseOrigin, nextPath, 'token_invalido')
         );
       }
 
@@ -103,13 +122,21 @@ export async function GET(req: NextRequest) {
       return res;
     } catch {
       return NextResponse.redirect(
-        new URL('/?auth_error=erro_conexao_google', baseOrigin)
+        buildAuthErrorRedirectUrl(baseOrigin, nextPath, 'erro_conexao_google')
       );
     }
   }
 
   // Fallback caso o provedor retorne tokens via #access_token=... no hash da URL
   const escapedNext = JSON.stringify(nextPath);
+  const errorFallbackPath = buildAuthErrorRedirectUrl(
+    baseOrigin,
+    nextPath,
+    'sessao_nao_encontrada'
+  );
+  const escapedErrTarget = JSON.stringify(
+    `${errorFallbackPath.pathname}${errorFallbackPath.search}`
+  );
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head><meta charset="utf-8" /><title>Autenticando...</title></head>
@@ -137,7 +164,7 @@ export async function GET(req: NextRequest) {
           return;
         }
       } catch (e) {}
-      window.location.replace('/?auth_error=sessao_nao_encontrada');
+      window.location.replace(${escapedErrTarget});
     })();
   </script>
 </body>
