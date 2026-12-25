@@ -5,24 +5,28 @@ import HelpAccordion, { HelpFaqItem } from '@/components/HelpAccordion';
 import SmartBackButton from '@/components/SmartBackButton';
 import { getAppSettings } from '@/lib/settings';
 import {
+  ArrowRight,
   CreditCard,
-  Eye,
+  Crown,
+  ExternalLink,
+  FolderOpen,
   HelpCircle,
   Layers,
   LayoutGrid,
+  Mail,
   ShieldCheck,
   Sliders,
   SplitSquareVertical,
   Type,
-  ExternalLink,
+  Eye,
 } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Guia de Uso & Perguntas Frequentes | Rubsax Transposer',
+  title: 'Guia de Uso & Perguntas Frequentes | Acervo Rubsax & Rubsax Transposer',
   description:
-    'Guia completo da versão v1.4: menu superior, transposição pelo menor caminho, cifras para qualquer instrumento transpositor, edição dupla com Aplicar, quebras de compasso/página e pautas duplas.',
+    'Central de ajuda completa do Ecossistema Rubsax: assinatura mensal do Acervo no Google Drive (PDF, MP3 e .mscz), trocas, cancelamento e manual das 5 gavetas do Rubsax Transposer v1.4.',
   alternates: {
     canonical: 'https://app.rubsax.com.br/ajuda',
   },
@@ -30,11 +34,84 @@ export const metadata: Metadata = {
 
 export default async function AjudaPage() {
   const settings = await getAppSettings();
-  const { free_pass: freePass, support_links: supportLinks } = settings;
+  const {
+    free_pass: freePass,
+    support_links: supportLinks,
+    acervo_config: acervoConfig,
+  } = settings;
 
   const cooldownDays = freePass.cooldown_days || 7;
   const cooldownLabel = `${cooldownDays} ${cooldownDays === 1 ? 'dia' : 'dias'}`;
   const freeHours = freePass.unlock_hours || 24;
+  const graceDays = acervoConfig.grace_days || 3;
+  const emailCooldownDays = acervoConfig.email_change_cooldown_days || 30;
+  const selectionCooldownDays = acervoConfig.selection_change_cooldown_days || 30;
+  const pixEnabled = acervoConfig.pix_30d_enabled !== false;
+
+  const acervoFaqItems: HelpFaqItem[] = [
+    {
+      id: 'acervo-login-vs-drive-email',
+      category: '1. Conta Google & E-mail',
+      question:
+        'Preciso usar Gmail para criar minha conta ou posso usar outro e-mail?',
+      answer: [
+        'Você pode fazer login no app com qualquer e-mail (Gmail, Outlook, Hotmail, Yahoo ou corporativo).',
+        'Porém, como o compartilhamento restrito do Google Drive funciona apenas com contas Google, no momento da assinatura você informa um campo separado chamado "E-mail Google para liberar o Google Drive". Se o seu login já for @gmail.com, o sistema sugere automaticamente esse endereço.',
+      ],
+    },
+    {
+      id: 'acervo-drive-delivery',
+      category: '2. Liberação no Drive',
+      question: 'Como e em quanto tempo recebo acesso às pastas no Google Drive?',
+      answer: [
+        'Assim que o Mercado Pago confirma o pagamento (normalmente em poucos segundos no Pix ou logo após a autorização no Cartão), o sistema coloca sua assinatura na fila automática de sincronização com o Google Drive em permissão somente leitura (reader).',
+        'Você encontra o botão direto para abrir sua pasta dentro de /acervo e também recebe o link e as instruções por e-mail (enviado por contato@rubsax.com.br). Dentro de cada pasta estão as partituras em PDF, os playbacks em MP3 e os arquivos editáveis .mscz.',
+      ],
+    },
+    {
+      id: 'acervo-levels',
+      category: '3. Níveis Essencial, Completo e Master',
+      question: 'Qual é a diferença entre os planos Essencial, Completo e Master?',
+      answer: [
+        'Essencial: 1 pacote à escolha (Harpa Cristã, Coleção Gospel ou Repertório Geral) + 1 afinação à escolha (Dó, Sib, Mib ou Clave de Fá).',
+        'Completo: 1 pacote à escolha + todas as 4 afinações juntas (ideal para quem toca mais de um instrumento ou lidera ministério).',
+        'Master: os 3 pacotes completos em todas as 4 afinações, reunidos em um único link principal do Google Drive para facilitar o acesso e o e-mail de boas-vindas. Os 3 níveis incluem o Rubsax Transposer PRO sem custo extra.',
+      ],
+    },
+    {
+      id: 'acervo-cooldown-upgrade',
+      category: '4. Trocas & Upgrade',
+      question:
+        'Posso trocar meu pacote, afinação ou e-mail Google? Como funciona o intervalo de 30 dias?',
+      answer: [
+        `Sim! No painel /acervo você pode atualizar o e-mail Google vinculado (intervalo mínimo de ${emailCooldownDays} dias entre trocas) e, nos planos Essencial e Completo, trocar o pacote ou a afinação (intervalo mínimo de ${selectionCooldownDays} dias entre trocas). Ao trocar, o sistema agenda a revogação da pasta/e-mail anterior e a liberação da nova seleção automaticamente.`,
+        'Se quiser mudar de nível (por exemplo, subir de Essencial para Completo ou Master), use o botão "Trocar de Plano" em /acervo. A assinatura anterior no cartão é cancelada automaticamente somente após a confirmação da nova para evitar cobrança dupla.',
+      ],
+    },
+    {
+      id: 'acervo-cancel-grace-pix',
+      category: '5. Cancelamento & Pagamento',
+      question: `Como funcionam o cancelamento, a tolerância de ${graceDays} dias e o Pix 30 dias?`,
+      answer: [
+        'Não há plano anual, fidelidade nem período de teste grátis (trial) no Acervo. Você pode cancelar a renovação em 1 clique dentro de /acervo e continua com acesso às pastas e ao Transposer PRO até o último dia do ciclo já pago.',
+        `No Cartão de Crédito recorrente, se houver falha na renovação, você tem ${graceDays} dias de tolerância (past_due) para regularizar sem perder o acesso. ${
+          pixEnabled
+            ? 'No Pix 30 dias não existe débito automático: enviamos lembretes por e-mail 3 dias antes e no dia do vencimento para renovar manualmente se quiser.'
+            : 'Os pagamentos são processados com segurança via Mercado Pago, com avisos automáticos por e-mail.'
+        }`,
+      ],
+    },
+    {
+      id: 'acervo-youtube-yampi',
+      category: '6. Vitalícios & YouTube',
+      question:
+        'Já comprei um pacote vitalício em rubsax.com.br ou sou Membro Nível 3 do YouTube. O que muda?',
+      answer: [
+        'Nada é alterado ou removido! Compradores vitalícios da Loja Oficial (rubsax.com.br) e membros atuais Nível 3 do YouTube seguem protegidos em uma lista de exceção (whitelist) e nunca são afetados por revogações automáticas de assinatura.',
+        'Os pacotes vitalícios (pagamento único sem mensalidade) continuam disponíveis normalmente na Loja Oficial para quem prefere adquirir sem assinatura.',
+      ],
+    },
+  ];
 
   const faqItems: HelpFaqItem[] = [
     {
@@ -208,19 +285,126 @@ export default async function AjudaPage() {
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
         {/* Banner Hero */}
-        <section className="rounded-3xl bg-gradient-to-br from-studio-900 via-studio-900 to-sax-500/10 border border-zinc-800 p-6 sm:p-8 shadow-2xl space-y-3">
+        <section className="rounded-3xl bg-gradient-to-br from-studio-900 via-studio-900 to-sax-500/10 border border-zinc-800 p-6 sm:p-8 shadow-2xl space-y-4">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sax-500/15 border border-sax-500/35 text-sax-300 text-[10px] font-bold uppercase tracking-wider">
-            Documentação Oficial v1.4
+            Central de Ajuda Oficial • v2.0
           </span>
           <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-            Domine o Rubsax Transposer em poucos minutos
+            Ajuda do Acervo Rubsax &amp; Manual do Rubsax Transposer
           </h2>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-3xl">
-            Consulte o funcionamento do menu superior, de cada uma das 5 gavetas de edição e as
-            respostas para as dúvidas mais comuns sobre transposição, cifras, pautas duplas e
-            exportação em PDF fiel ao MuseScore 3.
+            Tire suas dúvidas sobre a assinatura mensal do <strong>Acervo Rubsax</strong> no Google
+            Drive ou consulte o guia completo do menu superior e das 5 gavetas do{' '}
+            <strong>Rubsax Transposer</strong>.
           </p>
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <a
+              href="#ajuda-acervo"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sax-500 hover:bg-sax-400 text-studio-950 text-xs font-extrabold transition"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>Ajuda do Acervo Rubsax</span>
+            </a>
+            <a
+              href="#ajuda-transposer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-bold transition"
+            >
+              <Sliders className="w-3.5 h-3.5 text-sax-400" />
+              <span>Manual do Rubsax Transposer</span>
+            </a>
+          </div>
         </section>
+
+        {/* Seção: Guia & FAQ da Assinatura do Acervo Rubsax */}
+        <section id="ajuda-acervo" className="scroll-mt-24 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <FolderOpen className="w-5 h-5 text-sax-400" />
+              <h2 className="text-base sm:text-xl font-extrabold text-white">
+                Assinatura do Acervo Rubsax — Guia Rápido &amp; FAQ
+              </h2>
+            </div>
+            <Link
+              href="/acervo"
+              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sax-400 hover:text-sax-300"
+            >
+              <span>Ir para /acervo</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs text-zinc-300">
+            <div className="p-4 rounded-2xl bg-studio-900/90 border border-zinc-800 space-y-1.5">
+              <div className="flex items-center gap-2 font-extrabold text-white">
+                <Mail className="w-4 h-4 text-sax-400 shrink-0" />
+                <span>Escolha do Plano &amp; Conta Google</span>
+              </div>
+              <p className="text-zinc-400 leading-relaxed">
+                Em <strong>/acervo</strong>, escolha entre <strong>Essencial</strong>,{' '}
+                <strong>Completo</strong> ou <strong>Master</strong>, selecione pacote/afinação
+                conforme o nível e informe o <strong>e-mail Google</strong> que receberá acesso no
+                Google Drive.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-studio-900/90 border border-zinc-800 space-y-1.5">
+              <div className="flex items-center gap-2 font-extrabold text-white">
+                <FolderOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Acesso no Google Drive (Modo Leitor)</span>
+              </div>
+              <p className="text-zinc-400 leading-relaxed">
+                As pastas são liberadas exclusivamente para sua conta em modo somente leitura (
+                <code className="text-sax-300">reader</code>), com PDF, playback MP3 e editável{' '}
+                <code className="text-sax-300">.mscz</code>. Licença pessoal: não compartilhe links
+                ou arquivos com terceiros.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-studio-900/90 border border-zinc-800 space-y-1.5">
+              <div className="flex items-center gap-2 font-extrabold text-white">
+                <Crown className="w-4 h-4 text-sax-400 shrink-0" />
+                <span>Rubsax Transposer PRO Incluso</span>
+              </div>
+              <p className="text-zinc-400 leading-relaxed">
+                Com assinatura ativa (ou dentro do período pago / tolerância), sua mesma conta
+                libera automaticamente o acesso PRO completo em <strong>/editor</strong> — todas as
+                5 gavetas, Tela Cheia e PDF limpo.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-studio-900/90 border border-zinc-800 space-y-1.5">
+              <div className="flex items-center gap-2 font-extrabold text-white">
+                <CreditCard className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>Pagamentos, Trocas (30d) &amp; Cancelamento</span>
+              </div>
+              <p className="text-zinc-400 leading-relaxed">
+                Mensal sem fidelidade via Cartão recorrente (tolerância de {graceDays} dias)
+                {pixEnabled ? ' ou Pix 30 dias sem débito automático' : ''}. Trocas de e-mail ou
+                pacote/afinação seguem intervalo de {selectionCooldownDays} dias; cancelamento em 1
+                clique mantém o acesso até o fim do período pago.
+              </p>
+            </div>
+          </div>
+
+          <HelpAccordion items={acervoFaqItems} />
+        </section>
+
+        {/* Divisória para o Manual do Rubsax Transposer */}
+        <div
+          id="ajuda-transposer"
+          className="scroll-mt-24 pt-6 border-t border-zinc-800 space-y-2"
+        >
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[10px] font-bold uppercase tracking-wider">
+            Documentação do Editor v1.4
+          </span>
+          <h2 className="text-lg sm:text-xl font-extrabold text-white">
+            Manual do Rubsax Transposer (/editor)
+          </h2>
+          <p className="text-xs sm:text-sm text-zinc-400">
+            Consulte o funcionamento do menu superior, de cada uma das 5 gavetas de edição e as
+            dúvidas técnicas sobre transposição, cifras, pautas duplas e exportação em PDF.
+          </p>
+        </div>
 
         {/* Guia do Menu Superior */}
         <section className="rounded-3xl bg-studio-900/90 border border-zinc-800 p-5 sm:p-7 space-y-4">

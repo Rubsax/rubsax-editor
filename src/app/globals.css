@@ -50,6 +50,109 @@ body {
   -webkit-backface-visibility: hidden;
 }
 
+/* Animações leves 100% CSS/GPU para a vitrine comercial (zero carga na VPS) */
+@keyframes rubsax-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate3d(-50%, -8px, 0) scale(1.06);
+  }
+}
+
+@keyframes rubsax-shimmer {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-20deg);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+  }
+}
+
+@keyframes rubsax-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+.rubsax-glow-pulse {
+  animation: rubsax-glow-pulse 7s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.rubsax-float {
+  animation: rubsax-float 4.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.rubsax-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.rubsax-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.32),
+    transparent
+  );
+  transform: translate3d(-130%, 0, 0) skewX(-20deg);
+  animation: rubsax-shimmer 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.rubsax-reveal {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.rubsax-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.rubsax-delay-1 {
+  transition-delay: 80ms;
+}
+
+.rubsax-delay-2 {
+  transition-delay: 160ms;
+}
+
+.rubsax-delay-3 {
+  transition-delay: 240ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rubsax-glow-pulse,
+  .rubsax-float,
+  .rubsax-shimmer::after {
+    animation: none !important;
+  }
+
+  .rubsax-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
 /* Customização de barra de rolagem escura e discreta */
 ::-webkit-scrollbar {
   width: 8px;

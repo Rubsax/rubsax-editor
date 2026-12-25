@@ -32,9 +32,17 @@ import {
   RefreshCw,
   Save,
   Search,
+  ShieldCheck,
   Sliders,
   UserPlus,
 } from 'lucide-react';
+
+interface WhitelistEntry {
+  email: string;
+  origin: string;
+  addedAt: string;
+  notes: string;
+}
 
 interface AdminAcervoSubscriptionRow extends AssinaturaAcervoWithPlan {
   user_email: string;
@@ -123,6 +131,20 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
+
+  // Bloco 4: Whitelist de Vitalícios & YouTube (Vitalicios_Whitelist)
+  const [whitelistEntries, setWhitelistEntries] = useState<WhitelistEntry[]>([]);
+  const [whitelistLoaded, setWhitelistLoaded] = useState<boolean>(false);
+  const [loadingWhitelist, setLoadingWhitelist] = useState<boolean>(false);
+  const [whitelistQuery, setWhitelistQuery] = useState<string>('');
+  const [whitelistNotice, setWhitelistNotice] = useState<{
+    type: 'ok' | 'warn' | 'err';
+    text: string;
+  } | null>(null);
+  const [newWhitelistEmail, setNewWhitelistEmail] = useState<string>('');
+  const [newWhitelistOrigin, setNewWhitelistOrigin] = useState<string>('Yampi Vitalício');
+  const [newWhitelistNotes, setNewWhitelistNotes] = useState<string>('');
+  const [addingWhitelist, setAddingWhitelist] = useState<boolean>(false);
 
   const loadPastas = useCallback(async () => {
     setLoadingPastas(true);
@@ -416,6 +438,75 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
     }
   };
 
+  const loadWhitelist = useCallback(async () => {
+    setLoadingWhitelist(true);
+    setWhitelistNotice(null);
+    try {
+      const res = await fetch('/api/admin/acervo/whitelist', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      setWhitelistLoaded(true);
+      if (!res.ok || !data.ok) {
+        setWhitelistNotice({
+          type: 'err',
+          text: data.message || data.error || 'Erro ao consultar a Whitelist na planilha.',
+        });
+        return;
+      }
+      if (!data.supported) {
+        setWhitelistEntries([]);
+        setWhitelistNotice({
+          type: 'warn',
+          text:
+            data.message ||
+            'Atualize o Google Apps Script com o comando list_whitelist para visualizar a planilha aqui.',
+        });
+        return;
+      }
+      const list = Array.isArray(data.emails) ? (data.emails as WhitelistEntry[]) : [];
+      setWhitelistEntries(list);
+      setWhitelistNotice({
+        type: 'ok',
+        text: `${list.length} e-mail(s) carregado(s) da aba Vitalicios_Whitelist.`,
+      });
+    } finally {
+      setLoadingWhitelist(false);
+    }
+  }, []);
+
+  const handleAddWhitelist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddingWhitelist(true);
+    setWhitelistNotice(null);
+    try {
+      const res = await fetch('/api/admin/acervo/whitelist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: newWhitelistEmail,
+          origin: newWhitelistOrigin,
+          notes: newWhitelistNotes,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setWhitelistNotice({
+          type: 'err',
+          text: data.error || 'Não foi possível adicionar este e-mail na Whitelist.',
+        });
+        return;
+      }
+      setWhitelistNotice({
+        type: 'ok',
+        text: data.message || 'E-mail adicionado na Vitalicios_Whitelist!',
+      });
+      setNewWhitelistEmail('');
+      setNewWhitelistNotes('');
+      await loadWhitelist();
+    } finally {
+      setAddingWhitelist(false);
+    }
+  };
+
   const groupedPastas = useMemo(() => {
     return ACERVO_PACKS.map((pack) => ({
       pack,
@@ -437,6 +528,30 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
     if (logResultFilter === 'all') return recent30;
     return recent30.filter((l) => l.result === logResultFilter);
   }, [logs, logResultFilter]);
+
+  const skippedWhitelistFromLogs = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          logs
+            .filter((l) => l.result === 'skipped_whitelist')
+            .map((l) => l.google_drive_email.trim().toLowerCase())
+            .filter(Boolean)
+        )
+      ),
+    [logs]
+  );
+
+  const filteredWhitelist = useMemo(() => {
+    const q = whitelistQuery.trim().toLowerCase();
+    if (!q) return whitelistEntries;
+    return whitelistEntries.filter(
+      (entry) =>
+        entry.email.includes(q) ||
+        entry.origin.toLowerCase().includes(q) ||
+        entry.notes.toLowerCase().includes(q)
+    );
+  }, [whitelistEntries, whitelistQuery]);
 
   return (
     <div className="space-y-8">
@@ -1428,6 +1543,183 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
             </>
           )}
         </form>
+      </section>
+
+      {/* BLOCO 4: WHITELIST DE VITALÍCIOS & YOUTUBE (Vitalicios_Whitelist) */}
+      <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
+        <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4" />
+              <span>4. Whitelist de Vitalícios &amp; YouTube (Vitalicios_Whitelist)</span>
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Consulte e adicione e-mails protegidos contra revogação automática (Membros Nível 3
+              do YouTube e clientes vitalícios da Yampi).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingWhitelist}
+            onClick={() => void loadWhitelist()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+          >
+            {loadingWhitelist ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {whitelistLoaded
+                ? 'Atualizar Whitelist da Planilha'
+                : 'Consultar Whitelist da Planilha'}
+            </span>
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5 space-y-5 text-xs">
+          {whitelistNotice && (
+            <div
+              className={`p-3 rounded-xl border font-bold flex items-center gap-2 ${
+                whitelistNotice.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : whitelistNotice.type === 'warn'
+                  ? 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+                  : 'bg-red-950/60 border-red-500/40 text-red-200'
+              }`}
+            >
+              {whitelistNotice.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{whitelistNotice.text}</span>
+            </div>
+          )}
+
+          {/* Adicionar novo e-mail protegido na aba Vitalicios_Whitelist */}
+          <form
+            onSubmit={handleAddWhitelist}
+            className="p-4 rounded-2xl bg-studio-950 border border-emerald-500/30 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+          >
+            <label className="space-y-1 md:col-span-4">
+              <span className="text-zinc-300 font-semibold">E-mail Google protegido</span>
+              <input
+                type="email"
+                required
+                value={newWhitelistEmail}
+                onChange={(e) => setNewWhitelistEmail(e.target.value)}
+                placeholder="cliente@gmail.com"
+                className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+              />
+            </label>
+            <label className="space-y-1 md:col-span-3">
+              <span className="text-zinc-300 font-semibold">Origem</span>
+              <select
+                value={newWhitelistOrigin}
+                onChange={(e) => setNewWhitelistOrigin(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+              >
+                <option value="Yampi Vitalício">Yampi Vitalício</option>
+                <option value="YouTube Nível 3">YouTube Nível 3</option>
+                <option value="Cortesia VIP">Cortesia VIP</option>
+                <option value="Manual Admin">Manual Admin</option>
+              </select>
+            </label>
+            <label className="space-y-1 md:col-span-3">
+              <span className="text-zinc-300 font-semibold">Observação (opcional)</span>
+              <input
+                type="text"
+                value={newWhitelistNotes}
+                onChange={(e) => setNewWhitelistNotes(e.target.value)}
+                placeholder="Ex: Harpa Cristã Vitalício"
+                className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={addingWhitelist}
+              className="md:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-studio-950 font-extrabold disabled:opacity-50"
+            >
+              {addingWhitelist ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <UserPlus className="w-3.5 h-3.5" />
+              )}
+              <span>Adicionar</span>
+            </button>
+          </form>
+
+          {/* Resumo rápido de e-mails já protegidos detectados nos logs */}
+          {skippedWhitelistFromLogs.length > 0 && (
+            <div className="p-3 rounded-xl bg-sky-950/35 border border-sky-500/35 text-sky-200">
+              <p className="font-bold mb-1">
+                Protegidos recentemente nos logs ({skippedWhitelistFromLogs.length}):
+              </p>
+              <p className="font-mono text-[11px] break-all text-sky-300">
+                {skippedWhitelistFromLogs.join(', ')}
+              </p>
+            </div>
+          )}
+
+          {/* Busca + tabela da planilha */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-zinc-300">
+              E-mails na planilha:{' '}
+              <span className="text-sax-400 font-mono">{whitelistEntries.length}</span>
+            </span>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={whitelistQuery}
+                onChange={(e) => setWhitelistQuery(e.target.value)}
+                placeholder="Filtrar e-mail na Whitelist..."
+                className="pl-8 pr-3 py-1.5 rounded-lg bg-studio-950 border border-zinc-700 text-white text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto max-h-[280px] overflow-y-auto rounded-xl border border-zinc-800">
+            <table className="w-full text-xs text-left min-w-[560px]">
+              <thead className="bg-studio-950 text-zinc-400 sticky top-0">
+                <tr>
+                  <th className="px-3 py-2">E-mail Google</th>
+                  <th className="px-3 py-2">Origem / Produto</th>
+                  <th className="px-3 py-2">Data / Observação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/70">
+                {!whitelistLoaded ? (
+                  <tr>
+                    <td colSpan={3} className="px-3 py-6 text-center text-zinc-500">
+                      Clique em <strong>&ldquo;Consultar Whitelist da Planilha&rdquo;</strong>{' '}
+                      acima para carregar os e-mails diretamente do Google Sheets.
+                    </td>
+                  </tr>
+                ) : filteredWhitelist.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="px-3 py-6 text-center text-zinc-500">
+                      Nenhum e-mail encontrado na Whitelist para este filtro.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredWhitelist.map((entry, idx) => (
+                    <tr key={`${entry.email}-${idx}`} className="hover:bg-zinc-900/40">
+                      <td className="px-3 py-2 font-mono text-emerald-300 font-semibold">
+                        {entry.email}
+                      </td>
+                      <td className="px-3 py-2 text-zinc-200">{entry.origin || '—'}</td>
+                      <td className="px-3 py-2 text-zinc-400">
+                        {[entry.addedAt, entry.notes].filter(Boolean).join(' • ') || '—'}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
     </div>
   );

@@ -31,6 +31,7 @@ import {
   FileText,
   FolderOpen,
   HelpCircle,
+  Layers,
   LogIn,
   Megaphone,
   Menu,
@@ -42,6 +43,7 @@ import {
   Sliders,
   Sparkles,
   User,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -50,6 +52,9 @@ interface HomeShowcaseClientProps {
   initialPlans: AcervoPlanoRow[];
   initialAuthError?: string | null;
 }
+
+const LIFETIME_PACKAGES_URL =
+  'https://rubsax.com.br/pacotes-e-megapacks?sort_by=highest_price';
 
 const PLAN_HIGHLIGHTS: Record<
   AcervoPlanoRow['slug'],
@@ -85,6 +90,165 @@ const PLAN_HIGHLIGHTS: Record<
   },
 };
 
+interface InstrumentOption {
+  id: string;
+  label: string;
+  tuningBadge: string;
+  deliveredTuning: string;
+  instrumentsList: string;
+  transposerBenefit: string;
+  recommendedPlan: 'essencial' | 'completo';
+  recommendedLabel: string;
+  recommendedReason: string;
+}
+
+const INSTRUMENT_OPTIONS: InstrumentOption[] = [
+  {
+    id: 'mib',
+    label: 'Sax Alto / Barítono (Mib)',
+    tuningBadge: 'Afinação Mib',
+    deliveredTuning: 'Partituras escritas em Mi bemol (Mib)',
+    instrumentsList: 'Sax Alto, Sax Barítono e Requinta',
+    transposerBenefit:
+      'Cifras já convertidas para Tom Escrito (Mib) ou Tom Original (Piano), ajuste de oitava e impressão limpa em PDF.',
+    recommendedPlan: 'essencial',
+    recommendedLabel: 'Plano Essencial (ou Completo se tocar mais afinações)',
+    recommendedReason:
+      'Ideal para quem foca em Sax Alto/Barítono e quer economia máxima com tudo pronto em Mib + Transposer PRO.',
+  },
+  {
+    id: 'sib',
+    label: 'Sax Tenor / Soprano / Trompete / Clarinete (Sib)',
+    tuningBadge: 'Afinação Sib',
+    deliveredTuning: 'Partituras escritas em Si bemol (Sib)',
+    instrumentsList: 'Sax Tenor, Sax Soprano, Trompete e Clarinete',
+    transposerBenefit:
+      'Mude o tom em 1 clique pelo menor caminho sem perder cifras transpostas para Sib ou acidentes.',
+    recommendedPlan: 'essencial',
+    recommendedLabel: 'Plano Essencial (ou Completo se tocar mais afinações)',
+    recommendedReason:
+      'Receba seu pacote preferido inteiro escrito em Sib e adapte qualquer música para a voz do cantor em segundos.',
+  },
+  {
+    id: 'do',
+    label: 'Flauta / Violino / Teclado / Oboé (Dó)',
+    tuningBadge: 'Afinação Dó',
+    deliveredTuning: 'Partituras em tom de concerto (Dó / Clave de Sol)',
+    instrumentsList: 'Flauta Transversal, Violino, Teclado, Piano, Oboé e Melódica',
+    transposerBenefit:
+      'Agrupamento automático de Pauta Dupla (Piano Clave de Sol + Fá) e edição de quebras de compasso e página.',
+    recommendedPlan: 'essencial',
+    recommendedLabel: 'Plano Essencial (ou Completo para equipe)',
+    recommendedReason:
+      'Perfeito para abrir no tablet ou imprimir na hora do ensaio e ajustar a tonalidade do repertório ao vivo.',
+  },
+  {
+    id: 'fa',
+    label: 'Trombone / Eufônio / Violoncelo (Clave de Fá)',
+    tuningBadge: 'Clave de Fá',
+    deliveredTuning: 'Partituras prontas na Clave de Fá',
+    instrumentsList: 'Trombone, Eufônio (Bombardino) e Violoncelo',
+    transposerBenefit:
+      'Extração de pautas limpas, controle de oitava individual e ajuste de escala dos pentagramas.',
+    recommendedPlan: 'essencial',
+    recommendedLabel: 'Plano Essencial (ou Completo para banda)',
+    recommendedReason:
+      'Todas as músicas organizadas em Clave de Fá, prontas para leitura confortável no ensaio ou apresentação.',
+  },
+  {
+    id: 'multi',
+    label: 'Toco + de 1 instrumento / Equipe',
+    tuningBadge: 'Todas as 4 Afinações',
+    deliveredTuning: 'Dó + Sib + Mib + Clave de Fá juntas',
+    instrumentsList: 'Ministérios de música, professores, bandas e multi-instrumentistas',
+    transposerBenefit:
+      'Grade Completa e extração individual de todas as pautas orquestrais no Rubsax Transposer PRO incluso.',
+    recommendedPlan: 'completo',
+    recommendedLabel: 'Plano Completo (ou Master para os 3 pacotes)',
+    recommendedReason:
+      'Tenha as 4 afinações do pacote escolhidas lado a lado no Google Drive e atenda qualquer músico da equipe.',
+  },
+];
+
+interface ExplorerTab {
+  id: string;
+  label: string;
+  badge: string;
+  title: string;
+  description: string;
+  highlights: string[];
+  ctaHref: string;
+  ctaLabel: string;
+  external?: boolean;
+}
+
+const EXPLORER_TABS: ExplorerTab[] = [
+  {
+    id: 'harpa',
+    label: 'Harpa Cristã (636 Hinos)',
+    badge: 'Coleção Clássica',
+    title: 'Todos os 636 hinos da Harpa Cristã organizados',
+    description:
+      'Ideal para cultos, casamentos, ensaios e apresentações. Encontre rapidamente cada hino pronto para tocar na afinação do seu instrumento, com acompanhamento e arquivo editável.',
+    highlights: [
+      '636 hinos em PDF pronto para celular, tablet ou impressão',
+      'Playbacks MP3 de acompanhamento organizados nas pastas',
+      'Arquivos editáveis .mscz compatíveis com o Rubsax Transposer',
+      'Disponível em Dó, Sib, Mib, Clave de Fá ou todas juntas',
+    ],
+    ctaHref: '/acervo?plan=completo',
+    ctaLabel: 'Assinar Harpa Cristã',
+  },
+  {
+    id: 'gospel',
+    label: 'Coleção Gospel',
+    badge: 'Atualizações Contínuas',
+    title: 'Louvores gospel atuais e consagrados',
+    description:
+      'Um acervo vivo para igrejas, solos e ministérios de louvor, com repertório variado e novas partituras adicionadas diretamente nas pastas do Google Drive.',
+    highlights: [
+      'Partituras em PDF com diagramação limpa e fiel',
+      'Playbacks MP3 para estudo, ensaio e ministração',
+      'Arquivos .mscz para mudar o tom para qualquer vocalista',
+      'Acesso imediato em modo leitor após confirmação',
+    ],
+    ctaHref: '/acervo?plan=completo',
+    ctaLabel: 'Assinar Coleção Gospel',
+  },
+  {
+    id: 'geral',
+    label: 'Repertório Geral',
+    badge: 'Versátil para Eventos',
+    title: 'MPB, sertanejo, temas variados e muito mais',
+    description:
+      'Excelente para músicos que tocam em eventos sociais, restaurantes, recepções e apresentações variadas e querem repertório sempre pronto no bolso.',
+    highlights: [
+      'Músicas populares, temas marcantes e arranjos versáteis',
+      'PDF + Playback MP3 + editável .mscz na mesma estrutura',
+      'Organização separada por afinação para leitura rápida',
+      'Troca de pacote disponível a cada 30 dias no painel',
+    ],
+    ctaHref: '/acervo?plan=essencial',
+    ctaLabel: 'Assinar Repertório Geral',
+  },
+  {
+    id: 'transposer',
+    label: 'Bônus: Transposer PRO',
+    badge: 'Incluso nos 3 Planos',
+    title: 'Rubsax Transposer PRO sem pagar nada a mais',
+    description:
+      'Todo assinante ativo do Acervo recebe automaticamente acesso PRO completo ao nosso editor online em /editor — ideal para ajustar qualquer arquivo .mscz, .mscx ou MusicXML em segundos.',
+    highlights: [
+      '5 gavetas completas: Tom/Oitava, Cifras, Textos, Sistema e Pautas',
+      'Cifras transpostas (Tom Original ou Escrito) e edição por compasso',
+      'Extrator completo de pautas orquestrais e Grade Completa',
+      'Modo Tela Cheia e exportação de PDF 100% limpo sem rodapé',
+    ],
+    ctaHref: '/editor',
+    ctaLabel: 'Testar Editor Grátis Agora',
+  },
+];
+
 export default function HomeShowcaseClient({
   initialSettings,
   initialPlans,
@@ -108,6 +272,8 @@ export default function HomeShowcaseClient({
   const [authErrorBanner, setAuthErrorBanner] = useState<string | null>(
     initialAuthError || null
   );
+  const [selectedInstrumentId, setSelectedInstrumentId] = useState<string>('mib');
+  const [activeExplorerTabId, setActiveExplorerTabId] = useState<string>('harpa');
 
   const settings = initialSettings || ctxSettings;
   const plans =
@@ -120,6 +286,20 @@ export default function HomeShowcaseClient({
     [settings.acervo_config.showcase_youtube_url]
   );
 
+  const selectedInstrument = useMemo(
+    () =>
+      INSTRUMENT_OPTIONS.find((item) => item.id === selectedInstrumentId) ||
+      INSTRUMENT_OPTIONS[0],
+    [selectedInstrumentId]
+  );
+
+  const activeExplorerTab = useMemo(
+    () =>
+      EXPLORER_TABS.find((tab) => tab.id === activeExplorerTabId) ||
+      EXPLORER_TABS[0],
+    [activeExplorerTabId]
+  );
+
   const pixEnabled = settings.acervo_config.pix_30d_enabled !== false;
   const graceDays = settings.acervo_config.grace_days || 3;
   const emailCooldownDays = settings.acervo_config.email_change_cooldown_days || 30;
@@ -130,6 +310,33 @@ export default function HomeShowcaseClient({
 
   useEffect(() => {
     recordInternalRoute('/');
+  }, []);
+
+  // Scroll-reveal leve via IntersectionObserver (100% client-side/GPU)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const elements = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
+    if (elements.length === 0) return;
+
+    if (!('IntersectionObserver' in window)) {
+      elements.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.1, rootMargin: '0px 0px -32px 0px' }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
   }, []);
 
   const handleSignOut = async () => {
@@ -179,7 +386,7 @@ export default function HomeShowcaseClient({
       category: 'Cancelamento',
       question: 'Existe fidelidade, plano anual ou teste grátis no Acervo?',
       answer: [
-        'Não há plano anual nem fidelidade no Acervo: todos os planos são exclusivamente mensais e podem ser cancelados em 1 clique dentro de /acervo. Ao cancelar a renovação, seu acesso ao Drive e ao Transposer PRO continua normalmente até o último dia do ciclo já pago.',
+        'Não há plano anual nem fidelidade no Acervo nesta fase: todos os planos são exclusivamente mensais e podem ser cancelados em 1 clique dentro de /acervo. Ao cancelar a renovação, seu acesso ao Drive e ao Transposer PRO continua normalmente até o último dia do ciclo já pago.',
         'O Acervo não possui período de teste grátis (trial). Para conhecer nossa tecnologia antes de assinar, use o Rubsax Transposer gratuitamente em /editor com a partitura demo completa "Parabéns pra Você" ou 1 música grátis a cada 7 dias.',
       ],
     },
@@ -205,7 +412,7 @@ export default function HomeShowcaseClient({
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-studio-950 text-zinc-100">
+    <div className="min-h-screen flex flex-col bg-studio-950 text-zinc-100 overflow-x-hidden">
       {/* Faixa opcional de anúncio configurada no /admin */}
       {settings.announcement.enabled &&
         settings.announcement.message.trim() &&
@@ -266,7 +473,6 @@ export default function HomeShowcaseClient({
       {/* CABEÇALHO GLOBAL */}
       <header className="sticky top-0 z-30 bg-studio-900/95 backdrop-blur-md border-b border-zinc-800 px-4 sm:px-6 py-3 shadow-lg">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
-          {/* Logo → / */}
           <Link
             href="/"
             className="flex items-center gap-2.5 hover:opacity-90 transition shrink-0"
@@ -289,7 +495,6 @@ export default function HomeShowcaseClient({
             </div>
           </Link>
 
-          {/* Navegação Desktop */}
           <nav className="hidden md:flex items-center gap-1.5 text-xs font-bold">
             <Link
               href="/acervo"
@@ -332,9 +537,7 @@ export default function HomeShowcaseClient({
             </a>
           </nav>
 
-          {/* Ações direita (Mobile + Conta/Login) */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Atalhos diretos Mobile sem poluir */}
             <Link
               href="/acervo"
               className="md:hidden inline-flex items-center px-2.5 py-1.5 rounded-xl bg-zinc-800/90 border border-zinc-700 text-[11px] font-bold text-zinc-100"
@@ -450,7 +653,6 @@ export default function HomeShowcaseClient({
           </div>
         </div>
 
-        {/* Menu mobile expandido */}
         {mobileMenuOpen && (
           <div className="md:hidden mt-3 pt-3 border-t border-zinc-800 grid grid-cols-2 gap-2 text-xs font-bold">
             <Link
@@ -496,16 +698,19 @@ export default function HomeShowcaseClient({
       </header>
 
       <main className="flex-1 w-full">
-        {/* BLOCO 1 — HERO */}
+        {/* BLOCO 1 — HERO CINEMATOGRÁFICO */}
         <section className="relative overflow-hidden border-b border-zinc-800/80">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(245,158,11,0.14),_transparent_60%)] pointer-events-none" />
-          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20 space-y-6">
-            {/* Atalho rápido para quem já é assinante ativo do Acervo */}
+          {/* Luz ambiente âmbar GPU */}
+          <div
+            aria-hidden="true"
+            className="rubsax-glow-pulse pointer-events-none absolute -top-24 left-1/2 w-[780px] h-[420px] rounded-full bg-[radial-gradient(circle,_rgba(245,158,11,0.22),_transparent_65%)] blur-2xl"
+          />
+          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20 space-y-8">
             {user && activeAcervoSubscription && (
-              <div className="flex justify-center sm:justify-start">
+              <div className="flex justify-center sm:justify-start animate-fadeIn">
                 <Link
                   href="/acervo"
-                  className="inline-flex flex-wrap items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-950/60 hover:bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs sm:text-sm font-extrabold shadow-lg transition"
+                  className="inline-flex flex-wrap items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-950/65 hover:bg-emerald-950/85 border border-emerald-500/50 text-emerald-200 text-xs sm:text-sm font-extrabold shadow-lg transition hover:-translate-y-0.5"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
@@ -517,77 +722,121 @@ export default function HomeShowcaseClient({
               </div>
             )}
 
-            <div className="max-w-3xl space-y-5 text-center sm:text-left mx-auto sm:mx-0">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sax-500/15 border border-sax-500/40 text-sax-300 text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Ecossistema Rubsax • Partituras &amp; Transpositor Online</span>
-              </span>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+              <div className="lg:col-span-7 space-y-5 text-center sm:text-left">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sax-500/15 border border-sax-500/40 text-sax-300 text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Ecossistema Rubsax • Partituras &amp; Transpositor Online</span>
+                </span>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-[1.12]">
-                Todo o <span className="text-sax-400">Acervo Rubsax</span> de partituras +{' '}
-                <span className="text-sax-300">Rubsax Transposer PRO</span> em um só lugar
-              </h1>
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-[1.1]">
+                  Todo o{' '}
+                  <span className="bg-gradient-to-r from-sax-300 via-sax-400 to-amber-500 bg-clip-text text-transparent">
+                    Acervo Rubsax
+                  </span>{' '}
+                  de partituras +{' '}
+                  <span className="text-white">Transposer PRO</span> em um só lugar
+                </h1>
 
-              <p className="text-sm sm:text-base lg:text-lg text-zinc-300 leading-relaxed max-w-2xl mx-auto sm:mx-0">
-                Assine mensalmente (sem fidelidade) e tenha acesso imediato no Google Drive a
-                partituras em <strong>PDF</strong>, <strong>playback MP3</strong> e{' '}
-                <strong>editável .mscz</strong> para Dó, Sib, Mib e Clave de Fá — já com o
-                transpositor online <strong>Rubsax Transposer PRO incluso</strong>.
-              </p>
+                <p className="text-sm sm:text-base lg:text-lg text-zinc-300 leading-relaxed max-w-2xl mx-auto sm:mx-0">
+                  Assine mensalmente (sem fidelidade) e libere no Google Drive partituras em{' '}
+                  <strong>PDF</strong>, <strong>playback MP3</strong> e{' '}
+                  <strong>editável .mscz</strong> para Dó, Sib, Mib e Clave de Fá — já com o
+                  transpositor online <strong>Rubsax Transposer PRO incluso</strong>.
+                </p>
 
-              {/* CTAs principais lado a lado */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={scrollToPlans}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-sm font-extrabold shadow-xl shadow-sax-500/25 active:scale-[0.98] transition"
-                >
-                  <FolderOpen className="w-4 h-4" />
-                  <span>Ver Planos do Acervo</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={scrollToPlans}
+                    className="rubsax-shimmer inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-sm font-extrabold shadow-xl shadow-sax-500/30 active:scale-[0.98] transition hover:-translate-y-0.5"
+                  >
+                    <FolderOpen className="w-4 h-4" />
+                    <span>Ver Planos do Acervo</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
 
-                <Link
-                  href="/editor"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-studio-900 hover:bg-zinc-800 border border-sax-500/45 text-zinc-100 hover:text-white text-sm font-extrabold shadow-lg active:scale-[0.98] transition"
-                >
-                  <Sliders className="w-4 h-4 text-sax-400" />
-                  <span>Abrir Rubsax Transposer (Teste Grátis)</span>
-                </Link>
+                  <Link
+                    href="/editor"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-studio-900/90 hover:bg-zinc-800 border border-sax-500/45 text-zinc-100 hover:text-white text-sm font-extrabold shadow-lg active:scale-[0.98] transition hover:-translate-y-0.5"
+                  >
+                    <Sliders className="w-4 h-4 text-sax-400" />
+                    <span>Abrir Rubsax Transposer (Teste Grátis)</span>
+                  </Link>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 pt-2 text-xs font-semibold text-zinc-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    Mensal sem fidelidade
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    PDF + MP3 + .mscz
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-sax-400" />
+                    Transposer PRO incluso
+                  </span>
+                </div>
               </div>
 
-              {/* Selos rápidos de confiança */}
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 pt-3 text-xs font-semibold text-zinc-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  Mensal sem fidelidade
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  PDF + Playback MP3 + .mscz
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  Dó, Sib, Mib e Clave de Fá
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5 text-sax-400" />
-                  Transposer PRO incluso
-                </span>
+              {/* Card visual flutuante com resumo de valor */}
+              <div className="lg:col-span-5">
+                <div className="rubsax-float relative rounded-3xl bg-gradient-to-br from-studio-900/95 via-studio-900 to-sax-500/10 border border-sax-500/35 p-6 shadow-2xl space-y-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-sax-300">
+                      Resumo da Assinatura
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold">
+                      A partir de R$ 19,90/mês
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 text-left">
+                    <div className="rounded-2xl bg-studio-950/90 border border-zinc-800 p-3.5">
+                      <p className="text-xl font-black text-sax-400">3</p>
+                      <p className="text-[11px] font-bold text-zinc-200">Coleções Oficiais</p>
+                      <p className="text-[10px] text-zinc-500">Harpa, Gospel e Geral</p>
+                    </div>
+                    <div className="rounded-2xl bg-studio-950/90 border border-zinc-800 p-3.5">
+                      <p className="text-xl font-black text-emerald-400">4</p>
+                      <p className="text-[11px] font-bold text-zinc-200">Afinações Prontas</p>
+                      <p className="text-[10px] text-zinc-500">Dó, Sib, Mib e Fá</p>
+                    </div>
+                    <div className="rounded-2xl bg-studio-950/90 border border-zinc-800 p-3.5">
+                      <p className="text-xl font-black text-sky-400">3 em 1</p>
+                      <p className="text-[11px] font-bold text-zinc-200">Formatos na Pasta</p>
+                      <p className="text-[10px] text-zinc-500">PDF + MP3 + .mscz</p>
+                    </div>
+                    <div className="rounded-2xl bg-studio-950/90 border border-zinc-800 p-3.5">
+                      <p className="text-xl font-black text-amber-300">PRO</p>
+                      <p className="text-[11px] font-bold text-zinc-200">Transposer Incluso</p>
+                      <p className="text-[10px] text-zinc-500">5 gavetas + PDF limpo</p>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-zinc-400 text-center">
+                    Liberação automática no Google Drive em modo leitor após confirmação.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* BLOCO 2 — VÍDEO DE APRESENTAÇÃO DINÂMICO (ou destaques limpos se vazio) */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-14">
-          {showcaseVideoId ? (
-            <div className="rounded-3xl bg-studio-900/90 border border-zinc-800 p-5 sm:p-7 shadow-2xl space-y-4">
+        {/* BLOCO 2 — VÍDEO DINÂMICO (SE CONFIGURADO) + OS 3 CARDS DE PILARES SEMPRE VISÍVEIS */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-8">
+          {showcaseVideoId && (
+            <div
+              data-reveal
+              className="rubsax-reveal rounded-3xl bg-gradient-to-b from-sax-500/15 via-studio-900 to-studio-900 border border-sax-500/40 p-5 sm:p-7 shadow-2xl space-y-4"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <PlayCircle className="w-5 h-5 text-red-400 shrink-0" />
                   <h2 className="text-base sm:text-xl font-extrabold text-white">
-                    Conheça o Ecossistema Rubsax por dentro
+                    Assista e conheça o Ecossistema Rubsax por dentro
                   </h2>
                 </div>
                 <a
@@ -600,7 +849,7 @@ export default function HomeShowcaseClient({
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
-              <div className="aspect-video w-full rounded-2xl overflow-hidden border border-zinc-800 bg-black">
+              <div className="aspect-video w-full rounded-2xl overflow-hidden border border-zinc-800 bg-black shadow-inner">
                 <iframe
                   src={getYouTubeEmbedUrl(showcaseVideoId)}
                   title="Apresentação do Ecossistema Rubsax"
@@ -610,49 +859,226 @@ export default function HomeShowcaseClient({
                 />
               </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-              <article className="rounded-3xl bg-studio-900/90 border border-zinc-800 p-6 space-y-3">
-                <div className="w-11 h-11 rounded-2xl bg-sax-500/15 border border-sax-500/40 flex items-center justify-center">
-                  <FileText className="w-5 h-5 text-sax-400" />
-                </div>
-                <h2 className="text-base font-extrabold text-white">
-                  1. PDF pronto para tocar
-                </h2>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Pastas organizadas por pacote e afinação (Dó, Sib, Mib e Clave de Fá) para você
-                  abrir no tablet, celular ou imprimir na hora do ensaio.
-                </p>
-              </article>
-
-              <article className="rounded-3xl bg-studio-900/90 border border-zinc-800 p-6 space-y-3">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
-                  <FileAudio className="w-5 h-5 text-emerald-400" />
-                </div>
-                <h2 className="text-base font-extrabold text-white">
-                  2. Playback MP3 incluso
-                </h2>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Estude e apresente acompanhado de playbacks MP3 de qualidade direto na mesma
-                  pasta das suas partituras no Google Drive.
-                </p>
-              </article>
-
-              <article className="rounded-3xl bg-studio-900/90 border border-zinc-800 p-6 space-y-3">
-                <div className="w-11 h-11 rounded-2xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center">
-                  <Sliders className="w-5 h-5 text-sky-400" />
-                </div>
-                <h2 className="text-base font-extrabold text-white">
-                  3. Editável .mscz + Transposer PRO
-                </h2>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Precisa mudar o tom para o vocalista ou extrair outra voz? Use o arquivo{' '}
-                  <code className="text-sax-300">.mscz</code> no{' '}
-                  <strong className="text-zinc-200">Rubsax Transposer PRO</strong> já incluso.
-                </p>
-              </article>
-            </div>
           )}
+
+          {/* Os 3 cards de pilares ficam SEMPRE visíveis (com ou sem vídeo) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+            <article
+              data-reveal
+              className="rubsax-reveal rubsax-delay-1 group rounded-3xl bg-studio-900/90 border border-zinc-800 hover:border-sax-500/50 p-6 space-y-3 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-sax-500/10"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-sax-500/15 border border-sax-500/40 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
+                <FileText className="w-5 h-5 text-sax-400" />
+              </div>
+              <h2 className="text-base font-extrabold text-white">
+                1. PDF pronto para tocar
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                Pastas organizadas por pacote e afinação (Dó, Sib, Mib e Clave de Fá) para você
+                abrir no tablet, celular ou imprimir na hora do ensaio.
+              </p>
+            </article>
+
+            <article
+              data-reveal
+              className="rubsax-reveal rubsax-delay-2 group rounded-3xl bg-studio-900/90 border border-zinc-800 hover:border-emerald-500/50 p-6 space-y-3 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-emerald-500/10"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
+                <FileAudio className="w-5 h-5 text-emerald-400" />
+              </div>
+              <h2 className="text-base font-extrabold text-white">
+                2. Playback MP3 incluso
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                Estude e apresente acompanhado de playbacks MP3 de qualidade direto na mesma
+                pasta das suas partituras no Google Drive.
+              </p>
+            </article>
+
+            <article
+              data-reveal
+              className="rubsax-reveal rubsax-delay-3 group rounded-3xl bg-studio-900/90 border border-zinc-800 hover:border-sky-500/50 p-6 space-y-3 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-sky-500/10"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
+                <Sliders className="w-5 h-5 text-sky-400" />
+              </div>
+              <h2 className="text-base font-extrabold text-white">
+                3. Editável .mscz + Transposer PRO
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                Precisa mudar o tom para o vocalista ou extrair outra voz? Use o arquivo{' '}
+                <code className="text-sax-300">.mscz</code> no{' '}
+                <strong className="text-zinc-200">Rubsax Transposer PRO</strong> já incluso.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        {/* BLOCO INTERATIVO 1 — TOQUE NO SEU INSTRUMENTO */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12 sm:pb-16">
+          <div
+            data-reveal
+            className="rubsax-reveal rounded-3xl bg-studio-900/80 border border-zinc-800 p-6 sm:p-8 shadow-2xl space-y-6"
+          >
+            <div className="text-center max-w-2xl mx-auto space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sax-500/15 border border-sax-500/35 text-sax-300 text-[10px] font-black uppercase tracking-wider">
+                <Users className="w-3.5 h-3.5" />
+                <span>Simulação Interativa</span>
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                Qual é o seu instrumento? Veja o que você recebe pronto
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400">
+                Toque em uma opção abaixo para ver a afinação entregue e o plano ideal para você.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {INSTRUMENT_OPTIONS.map((opt) => {
+                const active = opt.id === selectedInstrumentId;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSelectedInstrumentId(opt.id)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all duration-200 active:scale-[0.97] ${
+                      active
+                        ? 'bg-gradient-to-r from-sax-500 to-sax-600 text-studio-950 border-sax-400 shadow-lg shadow-sax-500/20'
+                        : 'bg-studio-950 text-zinc-300 border-zinc-700 hover:border-sax-500/50 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              key={selectedInstrument.id}
+              className="animate-fadeIn rounded-2xl bg-studio-950/90 border border-sax-500/35 p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-5 items-center"
+            >
+              <div className="md:col-span-8 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-sax-500/20 border border-sax-500/45 text-sax-300 text-[10px] font-black uppercase tracking-wider">
+                    {selectedInstrument.tuningBadge}
+                  </span>
+                  <span className="text-xs font-semibold text-zinc-400">
+                    {selectedInstrument.instrumentsList}
+                  </span>
+                </div>
+                <h3 className="text-lg font-extrabold text-white">
+                  {selectedInstrument.deliveredTuning}
+                </h3>
+                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                  <strong>No Transposer PRO incluso:</strong>{' '}
+                  {selectedInstrument.transposerBenefit}
+                </p>
+                <p className="text-xs text-emerald-300 font-semibold">
+                  Recomendação: {selectedInstrument.recommendedLabel} —{' '}
+                  <span className="text-zinc-400 font-normal">
+                    {selectedInstrument.recommendedReason}
+                  </span>
+                </p>
+              </div>
+
+              <div className="md:col-span-4 flex flex-col gap-2.5">
+                <Link
+                  href={`/acervo?plan=${selectedInstrument.recommendedPlan}`}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sax-500 hover:bg-sax-400 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg transition hover:-translate-y-0.5"
+                >
+                  <span>Ir para este plano</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  href="/editor"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-bold transition"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-sax-400" />
+                  <span>Testar no Transposer</span>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* BLOCO INTERATIVO 2 — EXPLORADOR POR ABAS DO ACERVO */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-14 sm:pb-16">
+          <div data-reveal className="rubsax-reveal space-y-5">
+            <div className="text-center max-w-2xl mx-auto space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-black uppercase tracking-wider">
+                <Layers className="w-3.5 h-3.5" />
+                <span>Explore o Conteúdo</span>
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                O que você encontra dentro do Acervo Rubsax
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {EXPLORER_TABS.map((tab) => {
+                const isActive = tab.id === activeExplorerTabId;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveExplorerTabId(tab.id)}
+                    className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold border transition-all duration-200 ${
+                      isActive
+                        ? 'bg-studio-900 border-sax-500 text-sax-300 shadow-lg shadow-sax-500/15'
+                        : 'bg-studio-950 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              key={activeExplorerTab.id}
+              className="animate-fadeIn rounded-3xl bg-gradient-to-br from-studio-900 via-studio-900 to-sax-500/5 border border-zinc-800 p-6 sm:p-8 shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+            >
+              <div className="lg:col-span-7 space-y-3">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sax-500/15 border border-sax-500/35 text-sax-300 text-[10px] font-black uppercase tracking-wider">
+                  {activeExplorerTab.badge}
+                </span>
+                <h3 className="text-xl sm:text-2xl font-black text-white">
+                  {activeExplorerTab.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                  {activeExplorerTab.description}
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                  <Link
+                    href={activeExplorerTab.ctaHref}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sax-500 hover:bg-sax-400 text-studio-950 text-xs sm:text-sm font-extrabold transition hover:-translate-y-0.5"
+                  >
+                    <span>{activeExplorerTab.ctaLabel}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                  <a
+                    href={settings.support_links.catalog_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-bold transition"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-sax-400" />
+                    <span>Ver lista no Catálogo</span>
+                    <ExternalLink className="w-3 h-3 opacity-60" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl bg-studio-950/90 border border-zinc-800 p-5 space-y-2.5">
+                {activeExplorerTab.highlights.map((h, i) => (
+                  <div key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>{h}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </section>
 
         {/* BLOCO 3 — OS 3 PLANOS MENSAIS DO ACERVO (DINÂMICOS DO SUPABASE) */}
@@ -661,7 +1087,7 @@ export default function HomeShowcaseClient({
           className="scroll-mt-24 border-y border-zinc-800/80 bg-studio-900/35"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16 space-y-8">
-            <div className="text-center max-w-2xl mx-auto space-y-2.5">
+            <div data-reveal className="rubsax-reveal text-center max-w-2xl mx-auto space-y-2.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sax-500/15 border border-sax-500/40 text-sax-300 text-[10px] font-black uppercase tracking-wider">
                 <Crown className="w-3.5 h-3.5" />
                 <span>Assinatura Mensal • Sem Fidelidade</span>
@@ -670,7 +1096,7 @@ export default function HomeShowcaseClient({
                 Escolha o nível do seu Acervo Rubsax
               </h2>
               <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                Sem plano anual e sem fidelidade.{' '}
+                Sem fidelidade e cancele quando quiser.{' '}
                 {pixEnabled
                   ? 'Pague com Cartão recorrente ou Pix 30 dias.'
                   : 'Pague com segurança via Mercado Pago.'}{' '}
@@ -679,20 +1105,27 @@ export default function HomeShowcaseClient({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {plans.map((plan) => {
+              {plans.map((plan, index) => {
                 const isRecommended = plan.slug === 'completo';
                 const isMaster = plan.slug === 'master';
                 const highlight = PLAN_HIGHLIGHTS[plan.slug];
+                const delayClass =
+                  index === 0
+                    ? 'rubsax-delay-1'
+                    : index === 1
+                    ? 'rubsax-delay-2'
+                    : 'rubsax-delay-3';
 
                 return (
                   <article
                     key={plan.slug}
-                    className={`rounded-3xl p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all ${
+                    data-reveal
+                    className={`rubsax-reveal ${delayClass} rounded-3xl p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-300 hover:-translate-y-1.5 ${
                       isRecommended
                         ? 'bg-gradient-to-b from-sax-500/15 to-studio-900 border-2 border-sax-500 shadow-2xl shadow-sax-500/15'
                         : isMaster
-                        ? 'bg-gradient-to-b from-studio-900 to-emerald-950/20 border-2 border-emerald-500/45 shadow-xl'
-                        : 'bg-studio-900 border border-zinc-800 shadow-xl'
+                        ? 'bg-gradient-to-b from-studio-900 to-emerald-950/25 border-2 border-emerald-500/45 shadow-xl hover:shadow-emerald-500/15'
+                        : 'bg-studio-900 border border-zinc-800 shadow-xl hover:border-zinc-700'
                     }`}
                   >
                     <div className="space-y-4">
@@ -700,7 +1133,7 @@ export default function HomeShowcaseClient({
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                             isRecommended
-                              ? 'bg-sax-500 text-studio-950'
+                              ? 'rubsax-shimmer bg-sax-500 text-studio-950'
                               : isMaster
                               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45'
                               : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
@@ -758,7 +1191,7 @@ export default function HomeShowcaseClient({
                       href={`/acervo?plan=${plan.slug}`}
                       className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold transition active:scale-[0.98] ${
                         isRecommended
-                          ? 'bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 shadow-lg shadow-sax-500/25'
+                          ? 'rubsax-shimmer bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 shadow-lg shadow-sax-500/25'
                           : isMaster
                           ? 'bg-emerald-500 hover:bg-emerald-400 text-studio-950 shadow-lg'
                           : 'bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700'
@@ -776,7 +1209,10 @@ export default function HomeShowcaseClient({
 
         {/* BLOCO 4 — COMPARATIVO HONESTO: ASSINATURA MENSAL VS PACOTES VITALÍCIOS */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
-          <div className="rounded-3xl bg-studio-900/90 border border-zinc-800 p-6 sm:p-8 shadow-2xl space-y-6">
+          <div
+            data-reveal
+            className="rubsax-reveal rounded-3xl bg-studio-900/90 border border-zinc-800 p-6 sm:p-8 shadow-2xl space-y-6"
+          >
             <div className="space-y-2 max-w-3xl">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-sax-400">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -840,10 +1276,10 @@ export default function HomeShowcaseClient({
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <a
-                href={settings.support_links.store_url}
+                href={LIFETIME_PACKAGES_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sax-500/20 hover:bg-sax-500/30 border border-sax-500/50 text-sax-300 text-xs sm:text-sm font-extrabold transition"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sax-500/20 hover:bg-sax-500/30 border border-sax-500/50 text-sax-300 text-xs sm:text-sm font-extrabold transition hover:-translate-y-0.5"
               >
                 <ShoppingCart className="w-4 h-4 text-sax-400" />
                 <span>Ver Pacotes Vitalícios na Loja Oficial</span>
@@ -865,7 +1301,10 @@ export default function HomeShowcaseClient({
 
         {/* BLOCO 5 — DESTAQUE DA PORTA DE ENTRADA GRATUITA (RUBSAX TRANSPOSER) */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12 sm:pb-16">
-          <div className="rounded-3xl bg-gradient-to-br from-studio-900 via-studio-900 to-sky-950/30 border border-sky-500/35 p-6 sm:p-8 shadow-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div
+            data-reveal
+            className="rubsax-reveal rounded-3xl bg-gradient-to-br from-studio-900 via-studio-900 to-sky-950/30 border border-sky-500/35 p-6 sm:p-8 shadow-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+          >
             <div className="space-y-3 max-w-2xl">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[10px] font-black uppercase tracking-wider">
                 <Music className="w-3.5 h-3.5" />
@@ -896,7 +1335,7 @@ export default function HomeShowcaseClient({
             <div className="flex flex-col sm:flex-row lg:flex-col items-stretch gap-2.5 shrink-0">
               <Link
                 href="/editor"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-studio-950 text-sm font-extrabold shadow-lg transition active:scale-[0.98]"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-studio-950 text-sm font-extrabold shadow-lg transition hover:-translate-y-0.5 active:scale-[0.98]"
               >
                 <Sliders className="w-4 h-4" />
                 <span>Abrir Transposer Grátis</span>
@@ -913,7 +1352,10 @@ export default function HomeShowcaseClient({
         </section>
 
         {/* BLOCO 6 — FAQ CURTO DA ASSINATURA */}
-        <section className="max-w-4xl mx-auto px-4 sm:px-6 pb-16 space-y-5">
+        <section
+          data-reveal
+          className="rubsax-reveal max-w-4xl mx-auto px-4 sm:px-6 pb-16 space-y-5"
+        >
           <div className="text-center space-y-1.5">
             <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
               Perguntas Frequentes sobre a Assinatura
