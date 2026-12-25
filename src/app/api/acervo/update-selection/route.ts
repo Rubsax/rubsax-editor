@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       supabaseAdminFetch(
         `/rest/v1/assinaturas_acervo?select=*,plan:acervo_planos(*)&user_id=eq.${encodeURIComponent(
           user.id
-        )}&status=in.(active,past_due)&order=updated_at.desc&limit=5`,
+        )}&status=in.(active,past_due,canceled)&order=updated_at.desc&limit=5`,
         { method: 'GET' }
       ),
     ]);

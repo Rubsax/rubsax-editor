@@ -1,4 +1,13 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  ACERVO_CARD_EXT_PREFIX,
+  ACERVO_PIX_EXT_PREFIX,
+  findAcervoSubscriptionByOrderId,
+  hasAcervoSubscriptionByPreapprovalId,
+  reconcileAcervoPixOrder,
+  reconcileAcervoPreapproval,
+} from '@/lib/acervo-server';
 import {
   getAuthorizedPaymentById,
   getOrderById,
@@ -20,6 +29,10 @@ export async function POST(req: NextRequest) {
       data?: { id?: string | number };
       id?: string | number;
     };
+    const payloadHash = crypto
+      .createHash('sha256')
+      .update(JSON.stringify(body))
+      .digest('hex');
 
     const queryDataId =
       req.nextUrl.searchParams.get('data.id') ||
@@ -48,9 +61,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 401 });
     }
 
-    // 1. Eventos da API de Orders (Pix Avulso e Mensal Pix)
+    // 1. Eventos da API de Orders (Acervo Pix 30d + Transposer Avulso/Mensal Pix v1.4)
     if (eventType === 'order' || eventType === 'orders' || action.startsWith('order.')) {
       const order = await getOrderById(dataId);
+      const extRef = (order.external_reference || '').trim();
+      const acervoSubByOrder = extRef.startsWith(ACERVO_PIX_EXT_PREFIX)
+        ? null
+        : await findAcervoSubscriptionByOrderId(String(order.id));
+
+      if (extRef.startsWith(ACERVO_PIX_EXT_PREFIX) || acervoSubByOrder) {
+        const acervoRes = await reconcileAcervoPixOrder(order, {
+          payloadHash,
+          knownSub: acervoSubByOrder,
+        });
+        console.log(
+          `[MP Webhook][Acervo] Order ${order.id} (ext=${extRef || '-'}) -> status=${acervoRes.status}, activated=${acervoRes.activated}, dup=${Boolean(acervoRes.duplicate)}`
+        );
+        return NextResponse.json({ received: true, scope: 'acervo', ...acervoRes }, { status: 200 });
+      }
+
       const res = await reconcileMpOrder(order);
       console.log(
         `[MP Webhook] Order ${order.id} (ext=${order.external_reference || '-'}, mp_status=${order.status || '-'}, event=${action || eventType}) -> status=${res.status}, unlocked=${res.unlocked}`
@@ -58,13 +87,28 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true, ...res }, { status: 200 });
     }
 
-    // 2. Eventos de Assinatura Recorrente no Cartão (Preapproval)
+    // 2. Eventos de Assinatura Recorrente no Cartão (Preapproval: Acervo + Transposer v1.4)
     if (
       eventType === 'subscription_preapproval' ||
       eventType === 'preapproval' ||
       action.includes('preapproval')
     ) {
       const preapproval = await getPreapprovalById(dataId);
+      const extRef = (preapproval.external_reference || '').trim();
+      const isAcervoPreapproval =
+        extRef.startsWith(ACERVO_CARD_EXT_PREFIX) ||
+        (await hasAcervoSubscriptionByPreapprovalId(String(preapproval.id)));
+
+      if (isAcervoPreapproval) {
+        const acervoRes = await reconcileAcervoPreapproval(preapproval, {
+          payloadHash,
+        });
+        console.log(
+          `[MP Webhook][Acervo] Preapproval ${dataId} -> status=${acervoRes.status}, activated=${acervoRes.activated}, dup=${Boolean(acervoRes.duplicate)}`
+        );
+        return NextResponse.json({ received: true, scope: 'acervo', ...acervoRes }, { status: 200 });
+      }
+
       const res = await reconcileMpPreapproval(preapproval);
       console.log(
         `[MP Webhook] Preapproval ${dataId} -> status=${res.status}, unlocked=${res.unlocked}`
@@ -72,12 +116,29 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true, ...res }, { status: 200 });
     }
 
-    // 3. Eventos de cobrança recorrente autorizada (renovações mensais do cartão)
+    // 3. Eventos de cobrança recorrente autorizada (renovações mensais do cartão: Acervo + Transposer v1.4)
     if (eventType === 'subscription_authorized_payment') {
       const authPayment = await getAuthorizedPaymentById(dataId);
       const authPayStatus = authPayment.paymentStatus || authPayment.status;
       if (authPayment.preapproval_id) {
         const preapproval = await getPreapprovalById(authPayment.preapproval_id);
+        const extRef = (preapproval.external_reference || '').trim();
+        const isAcervoPreapproval =
+          extRef.startsWith(ACERVO_CARD_EXT_PREFIX) ||
+          (await hasAcervoSubscriptionByPreapprovalId(String(preapproval.id)));
+
+        if (isAcervoPreapproval) {
+          const acervoRes = await reconcileAcervoPreapproval(preapproval, {
+            authorizedPaymentId: authPayment.id,
+            authorizedPaymentStatus: authPayStatus,
+            payloadHash,
+          });
+          console.log(
+            `[MP Webhook][Acervo] AuthorizedPayment ${dataId} (preapproval=${authPayment.preapproval_id}, mp_pay_status=${authPayStatus || '-'}) -> status=${acervoRes.status}, activated=${acervoRes.activated}`
+          );
+          return NextResponse.json({ received: true, scope: 'acervo', ...acervoRes }, { status: 200 });
+        }
+
         const res = await reconcileMpPreapproval(
           preapproval,
           authPayment.id,

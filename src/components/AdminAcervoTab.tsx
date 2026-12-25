@@ -6,6 +6,7 @@ import {
   ACERVO_PACKS,
   type AcervoConfig,
   type AcervoDriveSyncLogRow,
+  type AcervoMasterPastaConfig,
   type AcervoPastaRow,
   type AcervoPlanSlug,
   type AcervoPlanoRow,
@@ -57,11 +58,22 @@ const SYNC_BADGE_MAP: Record<string, string> = {
 };
 
 export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
-  // Bloco 1: Pastas do Drive
+  // Bloco 1: Pastas do Drive + Pasta Única do Master
   const [pastas, setPastas] = useState<AcervoPastaRow[]>([]);
+  const [masterPasta, setMasterPasta] = useState<AcervoMasterPastaConfig>({
+    label: 'Biblioteca Master — Acervo Completo',
+    drive_folder_id: 'PREENCHER_ID_DA_PASTA',
+    drive_folder_url: null,
+    active: true,
+  });
   const [loadingPastas, setLoadingPastas] = useState<boolean>(true);
   const [savingPastas, setSavingPastas] = useState<boolean>(false);
   const [pastasFeedback, setPastasFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [checkingExpirations, setCheckingExpirations] = useState<boolean>(false);
+  const [expirationSummary, setExpirationSummary] = useState<{
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
@@ -107,6 +119,9 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.pastas)) {
         setPastas(data.pastas);
+      }
+      if (res.ok && data.masterPasta) {
+        setMasterPasta(data.masterPasta);
       }
     } finally {
       setLoadingPastas(false);
@@ -193,6 +208,7 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          masterPasta,
           items: pastas.map((p) => ({
             id: p.id,
             drive_folder_id: p.drive_folder_id,
@@ -211,6 +227,9 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
       }
       if (Array.isArray(data.pastas)) {
         setPastas(data.pastas);
+      }
+      if (data.masterPasta) {
+        setMasterPasta(data.masterPasta);
       }
       setPastasFeedback({
         type: 'ok',
@@ -291,6 +310,31 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
       await loadSubscriptions(statusFilter, subQuery);
     } finally {
       setActionSubId(null);
+    }
+  };
+
+  const handleCheckExpirations = async () => {
+    setCheckingExpirations(true);
+    setExpirationSummary(null);
+    try {
+      const res = await fetch('/api/acervo/check-expirations', {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setExpirationSummary({
+          type: 'err',
+          text: data.error || 'Erro ao verificar vencimentos.',
+        });
+        return;
+      }
+      setExpirationSummary({
+        type: 'ok',
+        text: `Verificação concluída: ${data.expiredCanceledOrPix ?? 0} cancelada(s)/Pix expirada(s), ${data.expiredPastDue ?? 0} past_due expirada(s), ${data.pixReminders3d ?? 0} lembrete(s) 3d enviado(s), ${data.pixReminders0d ?? 0} lembrete(s) do dia enviado(s).`,
+      });
+      await loadSubscriptions(statusFilter, subQuery);
+    } finally {
+      setCheckingExpirations(false);
     }
   };
 
@@ -426,7 +470,90 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
               Nenhuma linha encontrada em <code className="text-zinc-200">acervo_pastas</code>.
             </div>
           ) : (
-            groupedPastas.map(({ pack, rows }) => (
+            <>
+              {/* Pasta Única do Plano Master */}
+              <div className="p-4 rounded-2xl bg-studio-950 border border-sax-500/40 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-extrabold text-sax-300 flex items-center gap-1.5">
+                      <Crown className="w-3.5 h-3.5 text-sax-400" />
+                      <span>Pasta Única do Plano Master (1 botão no app e 1 link no e-mail)</span>
+                    </h4>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      Armazenada em <code className="text-zinc-200">app_settings.acervo_master_pasta</code>{' '}
+                      (invisível ao público; restrita a <code className="text-zinc-200">service_role</code>).
+                    </p>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={masterPasta.active}
+                      onChange={(e) =>
+                        setMasterPasta((prev) => ({ ...prev, active: e.target.checked }))
+                      }
+                      className="accent-[#D97706] w-4 h-4"
+                    />
+                    <span>Ativa</span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                  <input
+                    type="text"
+                    value={masterPasta.label}
+                    onChange={(e) =>
+                      setMasterPasta((prev) => ({ ...prev, label: e.target.value }))
+                    }
+                    placeholder="Nome exibido no botão"
+                    className="px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-white"
+                  />
+                  <input
+                    type="text"
+                    value={masterPasta.drive_folder_id}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setMasterPasta((prev) => ({
+                        ...prev,
+                        drive_folder_id: val.includes('drive.google.com')
+                          ? extractDriveFolderId(val)
+                          : val,
+                        drive_folder_url: val.includes('drive.google.com')
+                          ? val.trim()
+                          : prev.drive_folder_url,
+                      }));
+                    }}
+                    placeholder="ID da pasta Master no Drive"
+                    className="px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-white font-mono text-[11px]"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={masterPasta.drive_folder_url || ''}
+                      onChange={(e) =>
+                        setMasterPasta((prev) => ({
+                          ...prev,
+                          drive_folder_url: e.target.value,
+                        }))
+                      }
+                      placeholder="URL completa da pasta Master"
+                      className="w-full px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-zinc-200 text-[11px]"
+                    />
+                    {masterPasta.drive_folder_url && (
+                      <a
+                        href={masterPasta.drive_folder_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Abrir pasta Master no Drive"
+                        className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sax-300 shrink-0"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {groupedPastas.map(({ pack, rows }) => (
               <div key={pack.slug} className="space-y-2">
                 <h4 className="text-xs font-extrabold text-zinc-200 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-sax-400" />
@@ -534,24 +661,56 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
                   </table>
                 </div>
               </div>
-            ))
+            ))}
+            </>
           )}
         </div>
       </section>
 
       {/* BLOCO 2: ASSINATURAS (assinaturas_acervo) + LOGS (acervo_drive_sync_logs) */}
       <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-800">
-          <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400">
-            2. Assinaturas (assinaturas_acervo) &amp; Logs de Sincronização
-          </h3>
-          <p className="text-[11px] text-zinc-400 mt-0.5">
-            Conceda assinaturas manuais para testes, filtre por status, encerre/revogue acessos e
-            acompanhe os últimos logs do Google Drive.
-          </p>
+        <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400">
+              2. Assinaturas (assinaturas_acervo) &amp; Logs de Sincronização
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Conceda assinaturas manuais para testes, filtre por status, encerre/revogue acessos e
+              acompanhe os últimos logs do Google Drive.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={checkingExpirations}
+            onClick={() => void handleCheckExpirations()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sax-300 border border-sax-500/40 text-xs font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+          >
+            {checkingExpirations ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Clock className="w-3.5 h-3.5" />
+            )}
+            <span>Verificar vencimentos agora</span>
+          </button>
         </div>
 
         <div className="p-4 sm:p-5 space-y-6">
+          {expirationSummary && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                expirationSummary.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/60 border-red-500/40 text-red-200'
+              }`}
+            >
+              {expirationSummary.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{expirationSummary.text}</span>
+            </div>
+          )}
           {subFeedback && (
             <div
               className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${

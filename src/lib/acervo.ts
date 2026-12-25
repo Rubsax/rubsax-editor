@@ -90,8 +90,15 @@ export interface AssinaturaAcervoWithPlan extends AssinaturaAcervoRow {
   plan?: AcervoPlanoRow | null;
 }
 
+export interface AcervoMasterPastaConfig {
+  label: string;
+  drive_folder_id: string;
+  drive_folder_url: string | null;
+  active: boolean;
+}
+
 export interface AuthorizedAcervoFolder {
-  pack_slug: AcervoBasePackSlug;
+  pack_slug: AcervoSelectedPackSlug;
   tuning_slug: AcervoTuningSlug;
   label: string;
   drive_folder_url: string | null;
@@ -114,7 +121,7 @@ export interface ActiveAcervoSummary {
   planName: string;
   selectedPack: AcervoSelectedPackSlug;
   selectedTuning: AcervoTuningSlug;
-  status: 'active' | 'past_due';
+  status: 'active' | 'past_due' | 'canceled';
   currentPeriodEnd: string | null;
   graceUntil: string | null;
   effectiveEndsAt: string | null;
@@ -417,7 +424,7 @@ export function isAcervoSubscriptionEntitled(
 ): boolean {
   if (!sub) return false;
 
-  if (sub.status === 'active') {
+  if (sub.status === 'active' || sub.status === 'canceled') {
     if (!sub.current_period_end) return false;
     const endMs = new Date(sub.current_period_end).getTime();
     return Number.isFinite(endMs) && endMs > nowMs;
@@ -579,13 +586,31 @@ export function resolveAuthorizedFolderPairs(
 /**
  * Retorna exclusivamente os campos seguros para o cliente (`label` e `drive_folder_url`),
  * nunca expondo `drive_folder_id` bruto no navegador.
+ * Quando `masterPasta` está configurada e ativa, o plano Master retorna 1 único botão/link.
  */
 export function resolveAuthorizedFolders(
   planSlug: AcervoPlanSlug,
   selectedPack: AcervoSelectedPackSlug,
   selectedTuning: AcervoTuningSlug,
-  allPastas: AcervoPastaRow[]
+  allPastas: AcervoPastaRow[],
+  masterPasta?: AcervoMasterPastaConfig | null
 ): AuthorizedAcervoFolder[] {
+  if (
+    (planSlug === 'master' || selectedPack === 'master') &&
+    masterPasta &&
+    masterPasta.active &&
+    hasFolderLocation(masterPasta)
+  ) {
+    return [
+      {
+        pack_slug: 'master',
+        tuning_slug: 'completo',
+        label: masterPasta.label || 'Biblioteca Master — Acervo Completo',
+        drive_folder_url: resolveDriveFolderUrl(masterPasta),
+      },
+    ];
+  }
+
   return resolveAuthorizedFolderRows(planSlug, selectedPack, selectedTuning, allPastas).map(
     (row) => ({
       pack_slug: row.pack_slug,
@@ -677,7 +702,12 @@ export function deriveActiveAcervoSummary(
   if (!isAcervoSubscriptionEntitled(sub, nowMs)) return null;
   if (sub.plan && sub.plan.includes_transposer_pro === false) return null;
 
-  const status = sub.status === 'past_due' ? 'past_due' : 'active';
+  const status: 'active' | 'past_due' | 'canceled' =
+    sub.status === 'past_due'
+      ? 'past_due'
+      : sub.status === 'canceled'
+      ? 'canceled'
+      : 'active';
   const planSlug: AcervoPlanSlug = isValidPlanSlug(sub.plan?.slug)
     ? sub.plan.slug
     : sub.selected_pack === 'master'

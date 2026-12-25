@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import AuthModal from './AuthModal';
 import { useAuth } from './AuthProvider';
@@ -27,9 +27,13 @@ import { extractYouTubeVideoId, getYouTubeEmbedUrl } from '@/lib/youtube';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowUpDown,
+  Ban,
   Check,
   CheckCircle2,
   Clock,
+  Copy,
+  CreditCard,
   Crown,
   ExternalLink,
   FolderOpen,
@@ -38,11 +42,13 @@ import {
   LogIn,
   Mail,
   Music,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Sliders,
   Sparkles,
   Wrench,
+  X,
 } from 'lucide-react';
 
 interface AcervoMeResponse {
@@ -63,6 +69,19 @@ interface AcervoMeResponse {
     selection: CooldownEvaluation;
   };
 }
+
+interface AcervoPixChargeState {
+  assinaturaId: string;
+  orderId: string;
+  amountBrl: number;
+  planName: string;
+  qrCode: string;
+  qrCodeBase64: string;
+  ticketUrl: string;
+  expiresAt: string;
+}
+
+type CheckoutMethodIntent = 'card' | 'pix';
 
 function getPlanSlugFromSubscription(
   sub: AssinaturaAcervoWithPlan | null
@@ -130,6 +149,8 @@ export default function AcervoClient({
   const [selectionCooldown, setSelectionCooldown] = useState<CooldownEvaluation | null>(null);
 
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [pendingCheckoutMethod, setPendingCheckoutMethod] =
+    useState<CheckoutMethodIntent | null>(null);
 
   // Estado da vitrine (quando NÃO tem assinatura ativa)
   const [selectedPlanSlug, setSelectedPlanSlug] = useState<AcervoPlanSlug>('completo');
@@ -138,11 +159,26 @@ export default function AcervoClient({
   const [driveEmailInput, setDriveEmailInput] = useState<string>(() =>
     getSuggestedGoogleDriveEmail(ctxUser?.email)
   );
-  const [simulating, setSimulating] = useState<boolean>(false);
+  const [checkoutBusy, setCheckoutBusy] = useState<'card' | 'pix' | 'admin' | null>(null);
   const [showcaseMsg, setShowcaseMsg] = useState<{
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
+
+  // Modal Pix Transparente
+  const [pixCharge, setPixCharge] = useState<AcervoPixChargeState | null>(null);
+  const [pixStatus, setPixStatus] = useState<'idle' | 'pending' | 'approved' | 'expired'>(
+    'idle'
+  );
+  const [copiedPix, setCopiedPix] = useState<boolean>(false);
+  const [pixNowMs, setPixNowMs] = useState<number>(() => Date.now());
+
+  // Retorno do Cartão (?checkout=card&assinaturaId=...)
+  const [returnBanner, setReturnBanner] = useState<{
+    type: 'ok' | 'info' | 'err';
+    text: string;
+  } | null>(null);
+  const returnReconciledRef = useRef<boolean>(false);
 
   // Estado dos formulários do assinante ativo
   const [newDriveEmail, setNewDriveEmail] = useState<string>('');
@@ -156,6 +192,22 @@ export default function AcervoClient({
   const [newTuning, setNewTuning] = useState<string>('mib');
   const [updatingSelection, setUpdatingSelection] = useState<boolean>(false);
   const [selectionFeedback, setSelectionFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  // Upgrade / Downgrade modal
+  const [changePlanOpen, setChangePlanOpen] = useState<boolean>(false);
+  const [upgradePlanSlug, setUpgradePlanSlug] = useState<AcervoPlanSlug>('master');
+  const [upgradePack, setUpgradePack] = useState<string>('harpa');
+  const [upgradeTuning, setUpgradeTuning] = useState<string>('mib');
+  const [upgradeMsg, setUpgradeMsg] = useState<string | null>(null);
+  const [upgradeBusy, setUpgradeBusy] = useState<'card' | 'pix' | null>(null);
+
+  // Cancelamento com modal de confirmação
+  const [cancelModalOpen, setCancelModalOpen] = useState<boolean>(false);
+  const [cancelingSub, setCancelingSub] = useState<boolean>(false);
+  const [cancelFeedback, setCancelFeedback] = useState<{
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
@@ -188,12 +240,16 @@ export default function AcervoClient({
         setNewDriveEmail(data.subscription.google_drive_email || '');
         if (data.subscription.selected_pack !== 'master') {
           setNewPack(data.subscription.selected_pack);
+          setUpgradePack(data.subscription.selected_pack);
         }
         if (data.subscription.selected_tuning !== 'completo') {
           setNewTuning(data.subscription.selected_tuning);
+          setUpgradeTuning(data.subscription.selected_tuning);
         }
       } else if (data.user?.email) {
-        setDriveEmailInput((prev) => prev || getSuggestedGoogleDriveEmail(data.user?.email));
+        setDriveEmailInput(
+          (prev) => prev || getSuggestedGoogleDriveEmail(data.user?.email)
+        );
       }
     } finally {
       setLoading(false);
@@ -203,6 +259,126 @@ export default function AcervoClient({
   useEffect(() => {
     void loadAcervoMe();
   }, [loadAcervoMe]);
+
+  // Reconciliar retorno do checkout de Cartão (?checkout=card&assinaturaId=...)
+  useEffect(() => {
+    if (returnReconciledRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const checkoutParam = params.get('checkout');
+    const assinaturaId = params.get('assinaturaId');
+    const preapprovalId = params.get('preapproval_id') || '';
+
+    if (checkoutParam !== 'card' || !assinaturaId) return;
+    returnReconciledRef.current = true;
+
+    const reconcileReturn = async () => {
+      setReturnBanner({
+        type: 'info',
+        text: 'Confirmando sua assinatura junto ao Mercado Pago...',
+      });
+      try {
+        const qs = new URLSearchParams({ assinaturaId });
+        if (preapprovalId) qs.set('preapprovalId', preapprovalId);
+        const res = await fetch(`/api/acervo/checkout/status?${qs.toString()}`, {
+          cache: 'no-store',
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          activated?: boolean;
+          status?: string;
+        };
+
+        if (data.activated) {
+          setReturnBanner({
+            type: 'ok',
+            text: 'Assinatura confirmada e ativada! Seu acesso ao Acervo e ao Rubsax Transposer PRO já está liberado.',
+          });
+        } else {
+          setReturnBanner({
+            type: 'info',
+            text: 'Recebemos seu retorno do Mercado Pago. Assim que o pagamento for confirmado, sua assinatura aparecerá ativa aqui e você receberá um e-mail.',
+          });
+        }
+        window.history.replaceState(null, '', '/acervo');
+        await Promise.all([refreshAuth(), loadAcervoMe()]);
+      } catch {
+        setReturnBanner({
+          type: 'err',
+          text: 'Não foi possível consultar o retorno agora. Recarregue a página em alguns segundos.',
+        });
+      }
+    };
+
+    void reconcileReturn();
+  }, [loadAcervoMe, refreshAuth]);
+
+  // Polling automático do Pix (a cada 3,5s)
+  useEffect(() => {
+    if (!pixCharge?.assinaturaId || pixStatus !== 'pending') return;
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/acervo/checkout/status?assinaturaId=${encodeURIComponent(
+            pixCharge.assinaturaId
+          )}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          activated?: boolean;
+          status?: string;
+        };
+        if (cancelled) return;
+
+        if (data.activated || data.status === 'active') {
+          setPixStatus('approved');
+          void Promise.all([refreshAuth(), loadAcervoMe()]);
+        } else if (data.status === 'expired' || data.status === 'canceled') {
+          setPixStatus('expired');
+        }
+      } catch {
+        // Silencioso em oscilação de rede
+      }
+    };
+
+    const intervalId = setInterval(() => {
+      void poll();
+    }, 3500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [pixCharge, pixStatus, loadAcervoMe, refreshAuth]);
+
+  // Timer regressivo real segundo a segundo do QR Code Pix via expiresAt - Date.now()
+  useEffect(() => {
+    if (!pixCharge?.expiresAt || pixStatus !== 'pending') return;
+
+    const expiresAtMs = new Date(pixCharge.expiresAt).getTime();
+    if (!Number.isFinite(expiresAtMs)) return;
+
+    const tick = () => {
+      const now = Date.now();
+      setPixNowMs(now);
+      if (expiresAtMs - now <= 0) {
+        setPixStatus((prev) => (prev === 'pending' ? 'expired' : prev));
+      }
+    };
+
+    tick();
+    const intervalId = setInterval(tick, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [pixCharge?.expiresAt, pixStatus]);
 
   useEffect(() => {
     if (ctxUser?.email && !driveEmailInput) {
@@ -236,6 +412,105 @@ export default function AcervoClient({
     [subscription]
   );
 
+  const startCheckoutFlow = useCallback(
+    async (
+      method: CheckoutMethodIntent,
+      params: {
+        planSlug: AcervoPlanSlug;
+        pack: string;
+        tuning: string;
+        googleDriveEmail: string;
+      },
+      isUpgrade = false
+    ) => {
+      const setMsg = isUpgrade ? (m: string | null) => setUpgradeMsg(m) : (m: string | null) =>
+        setShowcaseMsg(m ? { type: 'err', text: m } : null);
+
+      setMsg(null);
+
+      if (!ctxUser) {
+        setPendingCheckoutMethod(method);
+        setAuthModalOpen(true);
+        return;
+      }
+
+      const emailCheck = validateAndNormalizeGoogleDriveEmail(params.googleDriveEmail);
+      if (!emailCheck.valid) {
+        setMsg(emailCheck.error || 'Informe um e-mail Google válido.');
+        return;
+      }
+
+      if (isUpgrade) setUpgradeBusy(method);
+      else setCheckoutBusy(method);
+
+      try {
+        const endpoint =
+          method === 'card' ? '/api/acervo/checkout/card' : '/api/acervo/checkout/pix';
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            planSlug: params.planSlug,
+            selectedPack: params.planSlug === 'master' ? 'master' : params.pack,
+            selectedTuning:
+              params.planSlug === 'essencial' ? params.tuning : 'completo',
+            googleDriveEmail: emailCheck.email,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (res.status === 401) {
+          setPendingCheckoutMethod(method);
+          setAuthModalOpen(true);
+          return;
+        }
+
+        if (!res.ok) {
+          setMsg(data.error || 'Não foi possível iniciar o checkout agora.');
+          return;
+        }
+
+        if (method === 'card') {
+          if (!data.initPoint) {
+            setMsg('Link de pagamento do Mercado Pago indisponível.');
+            return;
+          }
+          window.location.href = data.initPoint;
+          return;
+        }
+
+        setChangePlanOpen(false);
+        setPixCharge({
+          assinaturaId: data.assinaturaId,
+          orderId: data.orderId,
+          amountBrl: Number(data.amountBrl || 0),
+          planName: data.planName || '',
+          qrCode: data.qrCode || '',
+          qrCodeBase64: data.qrCodeBase64 || '',
+          ticketUrl: data.ticketUrl || '',
+          expiresAt: data.expiresAt || '',
+        });
+        setCopiedPix(false);
+        setPixStatus('pending');
+      } finally {
+        if (isUpgrade) setUpgradeBusy(null);
+        else setCheckoutBusy(null);
+      }
+    },
+    [ctxUser]
+  );
+
+  const handleCopyPix = async () => {
+    if (!pixCharge?.qrCode) return;
+    try {
+      await navigator.clipboard.writeText(pixCharge.qrCode);
+      setCopiedPix(true);
+      setTimeout(() => setCopiedPix(false), 2500);
+    } catch {
+      // Fallback silencioso
+    }
+  };
+
   const handleSimulateAdminActivation = async () => {
     setShowcaseMsg(null);
     if (!driveEmailValidation.valid) {
@@ -248,7 +523,7 @@ export default function AcervoClient({
       return;
     }
 
-    setSimulating(true);
+    setCheckoutBusy('admin');
     try {
       const res = await fetch('/api/admin/acervo/subscriptions', {
         method: 'POST',
@@ -276,7 +551,34 @@ export default function AcervoClient({
 
       await Promise.all([refreshAuth(), loadAcervoMe()]);
     } finally {
-      setSimulating(false);
+      setCheckoutBusy(null);
+    }
+  };
+
+  const handleConfirmCancelSubscription = async () => {
+    setCancelingSub(true);
+    setCancelFeedback(null);
+    try {
+      const res = await fetch('/api/acervo/cancel', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCancelFeedback({
+          type: 'err',
+          text: data.error || 'Erro ao cancelar assinatura.',
+        });
+        return;
+      }
+      const untilStr = data.accessUntil
+        ? new Date(data.accessUntil).toLocaleDateString('pt-BR')
+        : 'o fim do período atual';
+      setCancelModalOpen(false);
+      setCancelFeedback({
+        type: 'ok',
+        text: `Assinatura cancelada. Você não será cobrado novamente e mantém acesso completo até ${untilStr}.`,
+      });
+      await Promise.all([refreshAuth(), loadAcervoMe()]);
+    } finally {
+      setCancelingSub(false);
     }
   };
 
@@ -368,6 +670,164 @@ export default function AcervoClient({
     }
   };
 
+  const renderPixModal = () => {
+    if (!pixCharge) return null;
+
+    const expiresAtMs = pixCharge.expiresAt
+      ? new Date(pixCharge.expiresAt).getTime()
+      : 0;
+    const diffMs = Number.isFinite(expiresAtMs)
+      ? Math.max(0, expiresAtMs - pixNowMs)
+      : 0;
+    const totalSec = Math.floor(diffMs / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn overscroll-y-none"
+        onClick={() => {
+          setPixCharge(null);
+          setPixStatus('idle');
+        }}
+      >
+        <div
+          className="w-full max-w-2xl rounded-3xl bg-studio-900 border-2 border-sax-500/50 shadow-2xl overflow-hidden text-zinc-100"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-sax-600/25 via-sax-500/10 to-transparent border-b border-zinc-800">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-sax-500/20 border border-sax-500/40 text-sax-400">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-sax-300">
+                  Pix 30 dias • Liberação automática
+                </span>
+                <h3 className="text-base sm:text-lg font-extrabold text-white">
+                  Acervo {pixCharge.planName} — {formatCentsToBRL(Math.round(pixCharge.amountBrl * 100))}
+                </h3>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPixCharge(null);
+                setPixStatus('idle');
+              }}
+              className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+              aria-label="Fechar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-5 sm:p-6">
+            {pixStatus === 'approved' ? (
+              <div className="p-8 rounded-2xl bg-emerald-950/50 border-2 border-emerald-500/60 flex flex-col items-center text-center gap-3">
+                <div className="w-16 h-16 rounded-full bg-emerald-500/20 flex items-center justify-center">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-400" />
+                </div>
+                <h4 className="text-xl font-extrabold text-white">
+                  Assinatura ativada!
+                </h4>
+                <p className="text-xs sm:text-sm text-emerald-200">
+                  Pagamento confirmado! Suas pastas do Google Drive e o Rubsax Transposer PRO já
+                  foram liberados.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPixCharge(null);
+                    setPixStatus('idle');
+                  }}
+                  className="mt-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-studio-950 text-xs sm:text-sm font-extrabold"
+                >
+                  Acessar Meu Acervo Agora
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                <div className="flex flex-col items-center justify-center p-5 rounded-2xl bg-white text-slate-900 shadow-lg">
+                  {pixCharge.qrCodeBase64 ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={
+                        pixCharge.qrCodeBase64.startsWith('data:')
+                          ? pixCharge.qrCodeBase64
+                          : `data:image/png;base64,${pixCharge.qrCodeBase64}`
+                      }
+                      alt="QR Code Pix"
+                      className="w-48 h-48 object-contain"
+                    />
+                  ) : (
+                    <div className="w-48 h-48 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-4 text-center text-xs text-slate-600 gap-2">
+                      <QrCode className="w-10 h-10 text-slate-400" />
+                      <span>Use o código Copia e Cola ao lado no app do seu banco.</span>
+                    </div>
+                  )}
+                  <span className="mt-2 text-xs font-extrabold text-slate-800">
+                    {formatCentsToBRL(Math.round(pixCharge.amountBrl * 100))}
+                  </span>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="p-2.5 rounded-xl bg-studio-950 border border-zinc-700 font-mono text-[11px] text-zinc-300 break-all max-h-24 overflow-y-auto select-all">
+                    {pixCharge.qrCode || 'Código Pix indisponível'}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPix()}
+                    className={`w-full py-3 px-4 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-[0.97] transition ${
+                      copiedPix
+                        ? 'bg-emerald-500 text-studio-950'
+                        : 'bg-[#D97706] hover:bg-sax-400 text-studio-950 shadow-md'
+                    }`}
+                  >
+                    {copiedPix ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Copiado!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        <span>Copiar código Pix (Copia e Cola)</span>
+                      </>
+                    )}
+                  </button>
+
+                  {pixStatus === 'expired' ? (
+                    <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs font-bold text-center">
+                      Este QR Code Pix expirou. Feche e gere um novo código.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-studio-950 border border-zinc-800">
+                        <span className="text-zinc-400 flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-sax-400" />
+                          <span>Expira em</span>
+                        </span>
+                        <span className="font-mono font-extrabold text-sax-300 tabular-nums">
+                          {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-zinc-400 justify-center">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-sax-400" />
+                        <span>Aguardando confirmação do pagamento...</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (loading) {
     return (
       <div className="py-20 flex flex-col items-center justify-center gap-3 text-zinc-400">
@@ -379,7 +839,6 @@ export default function AcervoClient({
     );
   }
 
-  // Aviso discreto se o Acervo estiver desativado para usuários comuns
   if (!acervoConfig.enabled && !isDev && !isEntitled) {
     return (
       <div className="max-w-xl mx-auto p-8 rounded-3xl bg-studio-900 border border-amber-500/40 text-center space-y-4">
@@ -405,13 +864,17 @@ export default function AcervoClient({
   }
 
   // =========================================================================
-  // ESTADO 1: ASSINANTE COM ACESSO ATIVO (active ou past_due dentro da tolerância)
+  // ESTADO 1: ASSINANTE COM ACESSO ATIVO (active, past_due ou canceled vigente)
   // =========================================================================
   if (isEntitled && subscription) {
     const isPastDue = subscription.status === 'past_due';
+    const isCanceled = subscription.status === 'canceled';
     const validUntilIso = isPastDue
       ? subscription.grace_until
       : subscription.current_period_end;
+    const validUntilFormatted = validUntilIso
+      ? new Date(validUntilIso).toLocaleDateString('pt-BR')
+      : '—';
     const planDisplayName =
       subscription.plan?.name ||
       DEFAULT_ACERVO_PLANS_FALLBACK.find((p) => p.slug === subscriberPlanSlug)?.name ||
@@ -424,6 +887,34 @@ export default function AcervoClient({
 
     return (
       <div className="space-y-6">
+        {returnBanner && (
+          <div
+            className={`p-4 rounded-2xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 ${
+              returnBanner.type === 'ok'
+                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                : returnBanner.type === 'err'
+                ? 'bg-red-950/60 border-red-500/40 text-red-200'
+                : 'bg-sky-950/60 border-sky-500/40 text-sky-200'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{returnBanner.text}</span>
+          </div>
+        )}
+
+        {cancelFeedback && (
+          <div
+            className={`p-4 rounded-2xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 ${
+              cancelFeedback.type === 'ok'
+                ? 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+                : 'bg-red-950/60 border-red-500/40 text-red-200'
+            }`}
+          >
+            <Info className="w-4 h-4 shrink-0" />
+            <span>{cancelFeedback.text}</span>
+          </div>
+        )}
+
         {/* Card principal do plano ativo */}
         <section className="rounded-3xl bg-gradient-to-br from-studio-900 via-studio-900 to-sax-500/10 border border-sax-500/45 p-6 sm:p-8 shadow-2xl space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -440,10 +931,18 @@ export default function AcervoClient({
                     <span>Período de Tolerância</span>
                   </span>
                 )}
+                {isCanceled && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-zinc-800 border border-zinc-600 text-zinc-200 text-xs font-bold">
+                    <Ban className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Cancelada (acesso até {validUntilFormatted})</span>
+                  </span>
+                )}
               </div>
 
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                Sua assinatura do Acervo está ativa!
+                {isCanceled
+                  ? 'Renovação cancelada — acesso ainda liberado'
+                  : 'Sua assinatura do Acervo está ativa!'}
               </h2>
               <p className="text-xs sm:text-sm text-zinc-300">
                 <strong>Pacote:</strong> {getPackLabel(subscription.selected_pack)} •{' '}
@@ -451,19 +950,15 @@ export default function AcervoClient({
               </p>
               <p className="text-xs text-zinc-400">
                 {isPastDue ? 'Tolerância de acesso até ' : 'Válido até '}
-                <strong className="text-zinc-200">
-                  {validUntilIso
-                    ? new Date(validUntilIso).toLocaleDateString('pt-BR')
-                    : '—'}
-                </strong>{' '}
-                • E-mail Google vinculado:{' '}
+                <strong className="text-zinc-200">{validUntilFormatted}</strong> • E-mail Google
+                vinculado:{' '}
                 <strong className="text-sax-300 font-mono">
                   {subscription.google_drive_email}
                 </strong>
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
               <Link
                 href="/?view=editor"
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-sax-500/25 active:scale-[0.97] transition"
@@ -471,6 +966,57 @@ export default function AcervoClient({
                 <Sliders className="w-4 h-4" />
                 <span>Abrir Rubsax Transposer (PRO Liberado)</span>
               </Link>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setUpgradeMsg(null);
+                  setUpgradePlanSlug(
+                    subscriberPlanSlug === 'master' ? 'completo' : 'master'
+                  );
+                  setChangePlanOpen(true);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-100 text-xs font-bold"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-sax-400" />
+                <span>Trocar de Plano</span>
+              </button>
+
+              {(subscription.payment_method === 'pix_30d' || isCanceled) &&
+                acervoConfig.pix_30d_enabled && (
+                  <button
+                    type="button"
+                    disabled={checkoutBusy !== null}
+                    onClick={() =>
+                      void startCheckoutFlow('pix', {
+                        planSlug: subscriberPlanSlug,
+                        pack: subscription.selected_pack,
+                        tuning: subscription.selected_tuning,
+                        googleDriveEmail: subscription.google_drive_email,
+                      })
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sax-500/20 hover:bg-sax-500/30 border border-sax-500/45 text-sax-300 text-xs font-extrabold disabled:opacity-50"
+                  >
+                    {checkoutBusy === 'pix' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <QrCode className="w-3.5 h-3.5" />
+                    )}
+                    <span>Renovar +30 dias via Pix</span>
+                  </button>
+                )}
+
+              {!isCanceled && (
+                <button
+                  type="button"
+                  onClick={() => setCancelModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-950/40 hover:bg-red-900/50 border border-red-500/35 text-red-200 text-xs font-bold"
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  <span>Cancelar assinatura</span>
+                </button>
+              )}
+
               {isDev && (
                 <button
                   type="button"
@@ -489,7 +1035,6 @@ export default function AcervoClient({
             </div>
           </div>
 
-          {/* Aviso educativo discreto contra repasse de arquivos */}
           <div className="p-3.5 rounded-2xl bg-studio-950/80 border border-zinc-800 flex items-start gap-2.5 text-[11px] sm:text-xs text-zinc-400">
             <ShieldCheck className="w-4 h-4 text-sax-400 shrink-0 mt-0.5" />
             <span>
@@ -500,13 +1045,17 @@ export default function AcervoClient({
           </div>
         </section>
 
-        {/* Lista de Pastas Liberadas no Google Drive */}
+        {/* Lista de Pastas Liberadas no Google Drive (1 botão único para Master, Completo e Essencial) */}
         <section className="rounded-3xl bg-studio-900 border border-zinc-800 p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-extrabold text-white flex items-center gap-2">
                 <FolderOpen className="w-5 h-5 text-sax-400" />
-                <span>Suas Pastas Liberadas no Google Drive</span>
+                <span>
+                  {authorizedFolders.length === 1
+                    ? 'Sua Pasta Liberada no Google Drive'
+                    : 'Suas Pastas Liberadas no Google Drive'}
+                </span>
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
                 Acesse os arquivos PDF, playbacks MP3 e editáveis .mscz diretamente no Google Drive.
@@ -529,7 +1078,13 @@ export default function AcervoClient({
               <code>/admin</code>.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div
+              className={`grid gap-3 ${
+                authorizedFolders.length === 1
+                  ? 'grid-cols-1 max-w-lg'
+                  : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+              }`}
+            >
               {authorizedFolders.map((folder) => (
                 <div
                   key={`${folder.pack_slug}-${folder.tuning_slug}`}
@@ -552,7 +1107,11 @@ export default function AcervoClient({
                       className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sax-500/15 hover:bg-sax-500/25 border border-sax-500/40 text-sax-300 text-xs font-extrabold transition"
                     >
                       <FolderOpen className="w-4 h-4" />
-                      <span>Abrir Pasta no Drive</span>
+                      <span>
+                        {folder.pack_slug === 'master'
+                          ? 'Abrir Acervo Completo no Drive'
+                          : 'Abrir Pasta no Drive'}
+                      </span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   ) : (
@@ -568,7 +1127,6 @@ export default function AcervoClient({
 
         {/* Formulários de Gerenciamento: E-mail Google e Pacote/Afinação */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Gerenciar E-mail Google */}
           <form
             onSubmit={handleUpdateDriveEmail}
             className="rounded-3xl bg-studio-900 border border-zinc-800 p-5 sm:p-6 space-y-4 text-xs"
@@ -626,12 +1184,6 @@ export default function AcervoClient({
                 placeholder="seunome@gmail.com"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-studio-950 border border-zinc-700 text-white disabled:opacity-50 focus:outline-none focus:border-sax-500"
               />
-              {newDriveEmail.trim() && newDriveEmailValidation.valid && newDriveEmailValidation.isNonGmailDomain && (
-                <p className="text-[11px] text-amber-300">
-                  Atenção: certifique-se de que este e-mail pertence a uma conta Google Workspace
-                  (e-mails Outlook/Hotmail sem conta Google não abrem pastas restritas do Drive).
-                </p>
-              )}
             </label>
 
             <button
@@ -644,7 +1196,6 @@ export default function AcervoClient({
             </button>
           </form>
 
-          {/* Gerenciar Pacote / Afinação */}
           <form
             onSubmit={handleUpdateSelection}
             className="rounded-3xl bg-studio-900 border border-zinc-800 p-5 sm:p-6 space-y-4 text-xs"
@@ -656,7 +1207,7 @@ export default function AcervoClient({
               </h3>
               <p className="text-zinc-400 mt-1 leading-relaxed">
                 {subscriberPlanSlug === 'master'
-                  ? 'Seu plano Master já libera automaticamente todos os 3 pacotes e todas as 4 afinações!'
+                  ? 'Seu plano Master já libera automaticamente o acervo completo!'
                   : subscriberPlanSlug === 'completo'
                   ? `No plano Completo você pode trocar de pacote a cada ${acervoConfig.selection_change_cooldown_days} dias, mantendo todas as 4 afinações.`
                   : `No plano Essencial você pode trocar seu pacote e/ou afinação a cada ${acervoConfig.selection_change_cooldown_days} dias.`}
@@ -748,16 +1299,236 @@ export default function AcervoClient({
             )}
           </form>
         </div>
+
+        {/* MODAL: TROCAR DE PLANO (UPGRADE / DOWNGRADE) */}
+        {changePlanOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
+            onClick={() => setChangePlanOpen(false)}
+          >
+            <div
+              className="w-full max-w-xl rounded-3xl bg-studio-900 border-2 border-sax-500/50 shadow-2xl overflow-hidden text-zinc-100"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
+                <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                  <ArrowUpDown className="w-4 h-4 text-sax-400" />
+                  <span>Trocar de Plano (Upgrade / Downgrade)</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setChangePlanOpen(false)}
+                  className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-5 space-y-4 text-xs">
+                <p className="text-zinc-300 leading-relaxed">
+                  Ao confirmar o pagamento do novo plano, sua recorrência anterior no Mercado Pago
+                  (se houver) será <strong>cancelada automaticamente</strong> para evitar cobrança
+                  dupla.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {plans.map((p) => (
+                    <button
+                      key={p.slug}
+                      type="button"
+                      onClick={() => setUpgradePlanSlug(p.slug)}
+                      className={`p-3 rounded-xl border text-left transition ${
+                        upgradePlanSlug === p.slug
+                          ? 'bg-sax-500/15 border-sax-500 text-white'
+                          : 'bg-studio-950 border-zinc-800 text-zinc-300'
+                      }`}
+                    >
+                      <p className="font-extrabold">{p.name}</p>
+                      <p className="text-sax-400 font-bold mt-0.5">
+                        {formatCentsToBRL(p.price_cents)}/mês
+                      </p>
+                    </button>
+                  ))}
+                </div>
+
+                {upgradePlanSlug !== 'master' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="space-y-1">
+                      <span className="font-semibold text-zinc-300">Pacote</span>
+                      <select
+                        value={upgradePack}
+                        onChange={(e) => setUpgradePack(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-studio-950 border border-zinc-700 text-white"
+                      >
+                        {ACERVO_PACKS.map((pk) => (
+                          <option key={pk.slug} value={pk.slug}>
+                            {pk.shortName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {upgradePlanSlug === 'essencial' && (
+                      <label className="space-y-1">
+                        <span className="font-semibold text-zinc-300">Afinação</span>
+                        <select
+                          value={upgradeTuning}
+                          onChange={(e) => setUpgradeTuning(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-studio-950 border border-zinc-700 text-white"
+                        >
+                          {ACERVO_BASE_TUNINGS.map((tn) => (
+                            <option key={tn.slug} value={tn.slug}>
+                              {tn.shortName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                {upgradeMsg && (
+                  <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 font-bold">
+                    {upgradeMsg}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={upgradeBusy !== null}
+                    onClick={() =>
+                      void startCheckoutFlow(
+                        'card',
+                        {
+                          planSlug: upgradePlanSlug,
+                          pack: upgradePack,
+                          tuning: upgradeTuning,
+                          googleDriveEmail: subscription.google_drive_email,
+                        },
+                        true
+                      )
+                    }
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 font-extrabold disabled:opacity-50"
+                  >
+                    {upgradeBusy === 'card' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CreditCard className="w-4 h-4" />
+                    )}
+                    <span>Ir para Cartão</span>
+                  </button>
+                  {acervoConfig.pix_30d_enabled && (
+                    <button
+                      type="button"
+                      disabled={upgradeBusy !== null}
+                      onClick={() =>
+                        void startCheckoutFlow(
+                          'pix',
+                          {
+                            planSlug: upgradePlanSlug,
+                            pack: upgradePack,
+                            tuning: upgradeTuning,
+                            googleDriveEmail: subscription.google_drive_email,
+                          },
+                          true
+                        )
+                      }
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-sax-500/40 text-sax-300 font-extrabold disabled:opacity-50"
+                    >
+                      {upgradeBusy === 'pix' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <QrCode className="w-4 h-4" />
+                      )}
+                      <span>Pagar Pix (30 dias)</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: CONFIRMAÇÃO DE CANCELAMENTO */}
+        {cancelModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
+            onClick={() => setCancelModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-3xl bg-studio-900 border-2 border-red-500/45 shadow-2xl overflow-hidden text-zinc-100"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+                <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-amber-400" />
+                  <span>Cancelar assinatura</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setCancelModalOpen(false)}
+                  className="p-1.5 rounded-lg bg-zinc-800 text-zinc-300"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-5 space-y-4 text-xs sm:text-sm text-zinc-300">
+                <p>
+                  Ao confirmar, a renovação automática será encerrada e você não receberá novas
+                  cobranças.
+                </p>
+                <p className="p-3 rounded-xl bg-studio-950 border border-zinc-800 text-amber-200 font-semibold">
+                  Seu acesso às pastas do Google Drive e ao Rubsax Transposer PRO continuará ativo
+                  até <strong>{validUntilFormatted}</strong>.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2 justify-end">
+                  <button
+                    type="button"
+                    disabled={cancelingSub}
+                    onClick={() => setCancelModalOpen(false)}
+                    className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-xs"
+                  >
+                    Manter Assinatura
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cancelingSub}
+                    onClick={() => void handleConfirmCancelSubscription()}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs disabled:opacity-50"
+                  >
+                    {cancelingSub && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Confirmar Cancelamento</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {renderPixModal()}
       </div>
     );
   }
 
   // =========================================================================
-  // ESTADO 2: VITRINE DOS 3 NÍVEIS MENSAIS (SEM PLANO ANUAL / SEM TRIAL)
+  // ESTADO 2: VITRINE DOS 3 NÍVEIS MENSAIS + CHECKOUT REAL (SEM ANUAL / SEM TRIAL)
   // =========================================================================
   return (
     <div className="space-y-8">
-      {/* Vídeo opcional da vitrine configurado em /admin */}
+      {returnBanner && (
+        <div
+          className={`p-4 rounded-2xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 ${
+            returnBanner.type === 'ok'
+              ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+              : returnBanner.type === 'err'
+              ? 'bg-red-950/60 border-red-500/40 text-red-200'
+              : 'bg-sky-950/60 border-sky-500/40 text-sky-200'
+          }`}
+        >
+          <Info className="w-4 h-4 shrink-0" />
+          <span>{returnBanner.text}</span>
+        </div>
+      )}
+
       {showcaseVideoId && (
         <section className="max-w-3xl mx-auto rounded-3xl overflow-hidden border border-zinc-800 bg-studio-900 shadow-2xl">
           <div className="aspect-video w-full">
@@ -798,7 +1569,13 @@ export default function AcervoClient({
                     }`}
                   >
                     {isRecommended && <Sparkles className="w-3 h-3" />}
-                    <span>{plan.slug === 'master' ? 'Acervo Completo' : isRecommended ? 'Mais Popular' : 'Mensal'}</span>
+                    <span>
+                      {plan.slug === 'master'
+                        ? 'Acervo Completo'
+                        : isRecommended
+                        ? 'Mais Popular'
+                        : 'Mensal'}
+                    </span>
                   </span>
                   {isSelected && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sax-400">
@@ -852,7 +1629,7 @@ export default function AcervoClient({
         })}
       </section>
 
-      {/* Configurador Condicional do Plano Selecionado */}
+      {/* Configurador Condicional + Checkout Real */}
       <section className="rounded-3xl bg-studio-900 border border-zinc-800 p-5 sm:p-7 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
           <div>
@@ -869,7 +1646,6 @@ export default function AcervoClient({
           </span>
         </div>
 
-        {/* Seletor de Pacote (oculto no Master) */}
         {selectedPlanSlug !== 'master' ? (
           <div className="space-y-2.5">
             <p className="text-xs font-extrabold uppercase tracking-wider text-zinc-300">
@@ -902,14 +1678,12 @@ export default function AcervoClient({
           <div className="p-4 rounded-2xl bg-emerald-950/35 border border-emerald-500/35 text-xs text-emerald-200 flex items-center gap-2.5 font-semibold">
             <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              No plano Master, os 3 pacotes (<strong>Harpa Cristã</strong>,{' '}
-              <strong>Coleção Gospel</strong> e <strong>Repertório Geral</strong>) e todas as 4
-              afinações já vêm inclusos automaticamente!
+              No plano Master, você recebe <strong>1 único link</strong> com todo o Acervo (Harpa
+              Cristã, Coleção Gospel e Repertório Geral) em todas as 4 afinações!
             </span>
           </div>
         )}
 
-        {/* Seletor de Afinação (apenas no Essencial) */}
         {selectedPlanSlug === 'essencial' ? (
           <div className="space-y-2.5">
             <p className="text-xs font-extrabold uppercase tracking-wider text-zinc-300">
@@ -950,7 +1724,6 @@ export default function AcervoClient({
           )
         )}
 
-        {/* Campo obrigatório: E-mail Google para liberar o Google Drive */}
         <div className="space-y-2">
           <label className="block space-y-1.5 text-xs">
             <span className="font-extrabold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
@@ -1002,15 +1775,51 @@ export default function AcervoClient({
           </div>
         )}
 
-        {/* Ações finais */}
+        {/* Botões Reais de Checkout: Cartão Recorrente + Pix 30 dias */}
         <div className="pt-2 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            disabled
-            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-400 text-xs sm:text-sm font-extrabold cursor-not-allowed"
+            disabled={checkoutBusy !== null}
+            onClick={() =>
+              void startCheckoutFlow('card', {
+                planSlug: selectedPlanSlug,
+                pack: selectedPack,
+                tuning: selectedTuning,
+                googleDriveEmail: driveEmailInput,
+              })
+            }
+            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-sax-500/25 disabled:opacity-50 active:scale-[0.97] transition"
           >
-            <span>Em breve — Checkout em ativação</span>
+            {checkoutBusy === 'card' ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <CreditCard className="w-4 h-4" />
+            )}
+            <span>Assinar no Cartão (Mensal Recorrente)</span>
           </button>
+
+          {acervoConfig.pix_30d_enabled && (
+            <button
+              type="button"
+              disabled={checkoutBusy !== null}
+              onClick={() =>
+                void startCheckoutFlow('pix', {
+                  planSlug: selectedPlanSlug,
+                  pack: selectedPack,
+                  tuning: selectedTuning,
+                  googleDriveEmail: driveEmailInput,
+                })
+              }
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-sax-500/45 text-sax-300 text-xs sm:text-sm font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+            >
+              {checkoutBusy === 'pix' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <QrCode className="w-4 h-4" />
+              )}
+              <span>Pagar com Pix (30 dias avulso)</span>
+            </button>
+          )}
 
           {!ctxUser && (
             <button
@@ -1026,11 +1835,11 @@ export default function AcervoClient({
           {isDev && (
             <button
               type="button"
-              disabled={simulating}
+              disabled={checkoutBusy !== null}
               onClick={() => void handleSimulateAdminActivation()}
-              className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-sax-500/20 disabled:opacity-50 active:scale-[0.97] transition"
+              className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/45 text-emerald-200 text-xs sm:text-sm font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
             >
-              {simulating ? (
+              {checkoutBusy === 'admin' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Crown className="w-4 h-4" />
@@ -1041,14 +1850,22 @@ export default function AcervoClient({
         </div>
       </section>
 
+      {renderPixModal()}
+
       <AuthModal
         open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setPendingCheckoutMethod(null);
+        }}
         googleNextPath="/acervo"
-        subtitle="Entre com Google ou e-mail para gerenciar sua assinatura do Acervo Rubsax."
+        subtitle="Entre com Google ou e-mail para finalizar sua assinatura do Acervo Rubsax."
         onAuthenticated={(u) => {
           setAuthUserImmediate(u);
           void Promise.all([refreshAuth(), loadAcervoMe()]);
+          if (pendingCheckoutMethod) {
+            setPendingCheckoutMethod(null);
+          }
         }}
       />
     </div>

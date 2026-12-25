@@ -75,7 +75,7 @@ export async function getUserActiveAcervoSubscription(
     const res = await supabaseAdminFetch(
       `/rest/v1/assinaturas_acervo?select=*,plan:acervo_planos(id,slug,name,price_cents,includes_transposer_pro,sort_order)&user_id=eq.${encodeURIComponent(
         userId
-      )}&status=in.(active,past_due)&order=updated_at.desc&limit=10`,
+      )}&status=in.(active,past_due,canceled)&order=updated_at.desc&limit=10`,
       { method: 'GET' }
     );
     if (!res.ok) return null;

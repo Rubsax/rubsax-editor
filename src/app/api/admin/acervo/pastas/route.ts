@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  type AcervoMasterPastaConfig,
   type AcervoPastaRow,
   extractDriveFolderId,
   isDriveFolderIdFilled,
   sortAcervoPastas,
 } from '@/lib/acervo';
+import {
+  getMasterPastaConfig,
+  saveMasterPastaConfig,
+} from '@/lib/acervo-server';
 import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
 import { getServerSessionUser, isAdminEmail } from '@/lib/supabase/server';
 
@@ -18,14 +23,17 @@ export async function GET() {
   }
 
   if (!isSupabaseConfigured()) {
-    return NextResponse.json({ pastas: [] });
+    return NextResponse.json({ pastas: [], masterPasta: null });
   }
 
   try {
-    const res = await supabaseAdminFetch(
-      '/rest/v1/acervo_pastas?select=*&order=pack_slug.asc,tuning_slug.asc',
-      { method: 'GET' }
-    );
+    const [res, masterPasta] = await Promise.all([
+      supabaseAdminFetch(
+        '/rest/v1/acervo_pastas?select=*&order=pack_slug.asc,tuning_slug.asc',
+        { method: 'GET' }
+      ),
+      getMasterPastaConfig(),
+    ]);
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       return NextResponse.json(
@@ -36,6 +44,7 @@ export async function GET() {
     const rows = (await res.json()) as AcervoPastaRow[];
     return NextResponse.json({
       pastas: Array.isArray(rows) ? sortAcervoPastas(rows) : [],
+      masterPasta,
     });
   } catch (err: unknown) {
     return NextResponse.json(
@@ -68,6 +77,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => ({}))) as {
       items?: PastaUpdateInput[];
+      masterPasta?: Partial<AcervoMasterPastaConfig>;
     } & Partial<PastaUpdateInput>;
 
     const items: PastaUpdateInput[] = Array.isArray(body.items)
@@ -83,10 +93,18 @@ export async function POST(req: NextRequest) {
         ]
       : [];
 
-    if (items.length === 0) {
+    if (items.length === 0 && !body.masterPasta) {
       return NextResponse.json(
         { error: 'Nenhuma pasta informada para atualização.' },
         { status: 400 }
+      );
+    }
+
+    let savedMasterPasta: AcervoMasterPastaConfig | null = null;
+    if (body.masterPasta) {
+      savedMasterPasta = await saveMasterPastaConfig(
+        body.masterPasta,
+        adminUser.email
       );
     }
 
@@ -141,10 +159,13 @@ export async function POST(req: NextRequest) {
     );
     const updatedRows = listRes.ok ? ((await listRes.json()) as AcervoPastaRow[]) : [];
 
+    const updatedMaster = savedMasterPasta || (await getMasterPastaConfig());
+
     return NextResponse.json({
       ok: true,
-      message: `${items.length} pasta(s) salva(s) com sucesso!`,
+      message: `${items.length} pasta(s) salva(s) com sucesso!${savedMasterPasta ? ' Pasta única do Master atualizada.' : ''}`,
       pastas: Array.isArray(updatedRows) ? sortAcervoPastas(updatedRows) : [],
+      masterPasta: updatedMaster,
     });
   } catch (err: unknown) {
     return NextResponse.json(

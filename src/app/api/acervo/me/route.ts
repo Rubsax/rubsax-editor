@@ -10,6 +10,7 @@ import {
   isValidPlanSlug,
   resolveAuthorizedFolders,
 } from '@/lib/acervo';
+import { getMasterPastaConfig } from '@/lib/acervo-server';
 import { getAppSettings } from '@/lib/settings';
 import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
 import { getServerSessionUser, isAdminEmail } from '@/lib/supabase/server';
@@ -65,30 +66,32 @@ export async function GET() {
     // SEGURANÇA: somente consulta e resolve pastas de acervo_pastas quando há assinatura válida
     let authorizedFolders: AuthorizedAcervoFolder[] = [];
     if (configured && entitledSub) {
-      const pastasRes = await supabaseAdminFetch(
-        '/rest/v1/acervo_pastas?select=id,pack_slug,tuning_slug,label,drive_folder_id,drive_folder_url,active&active=eq.true',
-        { method: 'GET' }
-      ).catch(() => null);
+      const [pastasRes, masterPasta] = await Promise.all([
+        supabaseAdminFetch(
+          '/rest/v1/acervo_pastas?select=id,pack_slug,tuning_slug,label,drive_folder_id,drive_folder_url,active&active=eq.true',
+          { method: 'GET' }
+        ).catch(() => null),
+        getMasterPastaConfig(),
+      ]);
 
-      if (pastasRes && pastasRes.ok) {
-        const pastasRows = (await pastasRes.json()) as AcervoPastaRow[];
-        if (Array.isArray(pastasRows)) {
-          const planSlug = isValidPlanSlug(entitledSub.plan?.slug)
-            ? entitledSub.plan.slug
-            : entitledSub.selected_pack === 'master'
-            ? 'master'
-            : entitledSub.selected_tuning === 'completo'
-            ? 'completo'
-            : 'essencial';
+      const pastasRows =
+        pastasRes && pastasRes.ok ? ((await pastasRes.json()) as AcervoPastaRow[]) : [];
 
-          authorizedFolders = resolveAuthorizedFolders(
-            planSlug,
-            entitledSub.selected_pack,
-            entitledSub.selected_tuning,
-            pastasRows
-          );
-        }
-      }
+      const planSlug = isValidPlanSlug(entitledSub.plan?.slug)
+        ? entitledSub.plan.slug
+        : entitledSub.selected_pack === 'master'
+        ? 'master'
+        : entitledSub.selected_tuning === 'completo'
+        ? 'completo'
+        : 'essencial';
+
+      authorizedFolders = resolveAuthorizedFolders(
+        planSlug,
+        entitledSub.selected_pack,
+        entitledSub.selected_tuning,
+        Array.isArray(pastasRows) ? pastasRows : [],
+        masterPasta
+      );
     }
 
     const cooldowns = {
