@@ -446,9 +446,13 @@ export default function PlansModal({
                         ? Math.max(0, expiresAtMs - pixNowMs)
                         : 0;
                       const totalSec = Math.floor(diffMs / 1000);
-                      const mins = Math.floor(totalSec / 60);
+                      const hours = Math.floor(totalSec / 3600);
+                      const mins = Math.floor((totalSec % 3600) / 60);
                       const secs = totalSec % 60;
-                      const formattedClock = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+                      const formattedClock =
+                        hours > 0
+                          ? `${hours}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`
+                          : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
                       const formattedLimit = new Date(pixCharge.expiresAt).toLocaleTimeString(
                         'pt-BR',
                         { hour: '2-digit', minute: '2-digit' }

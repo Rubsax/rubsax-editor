@@ -1,7 +1,10 @@
+import crypto from 'crypto';
 import {
   type AcervoMasterPastaConfig,
   type AcervoPastaRow,
   type AcervoPlanSlug,
+  type AcervoSelectedPackSlug,
+  type AcervoTuningSlug,
   type AssinaturaAcervoWithPlan,
   type AuthorizedAcervoFolder,
   DEFAULT_ACERVO_PLANS_FALLBACK,
@@ -9,6 +12,7 @@ import {
   isAcervoSubscriptionEntitled,
   isDriveFolderIdFilled,
   isValidPlanSlug,
+  resolveAuthorizedFolderRows,
   resolveAuthorizedFolders,
 } from './acervo';
 import {
@@ -277,30 +281,139 @@ export async function resolveNotificationRecipientsForUser(
   return { emails, fullName };
 }
 
+export interface AppsScriptEnvStatus {
+  hasSyncUrl: boolean;
+  hasSyncSecret: boolean;
+}
+
+export function getAppsScriptEnvStatus(): AppsScriptEnvStatus {
+  return {
+    hasSyncUrl: Boolean((process.env.APPS_SCRIPT_SYNC_URL || '').trim()),
+    hasSyncSecret: Boolean((process.env.APPS_SCRIPT_SECRET || '').trim()),
+  };
+}
+
+export function verifyAppsScriptSecretHeader(
+  headers: Headers
+): { ok: true } | { ok: false; status: 401 | 503; error: string } {
+  const configured = (process.env.APPS_SCRIPT_SECRET || '').trim();
+  if (!configured) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'APPS_SCRIPT_SECRET não configurado no servidor.',
+    };
+  }
+
+  const provided = (headers.get('x-sync-secret') || '').trim();
+  if (!provided) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Header x-sync-secret ausente.',
+    };
+  }
+
+  const a = Buffer.from(configured, 'utf8');
+  const b = Buffer.from(provided, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Header x-sync-secret inválido.',
+    };
+  }
+
+  return { ok: true };
+}
+
+export function inferPlanSlugFromSelection(
+  pack?: string | null,
+  tuning?: string | null
+): AcervoPlanSlug {
+  const p = (pack || '').trim().toLowerCase();
+  const t = (tuning || '').trim().toLowerCase();
+  if (p === 'master') return 'master';
+  if (t === 'completo') return 'completo';
+  return 'essencial';
+}
+
+export interface SyncFolderTarget {
+  folderId: string;
+  folderLabel: string;
+}
+
+/**
+ * Resolve apenas pastas ativas com `drive_folder_id` real preenchido (nunca vazio nem placeholder).
+ */
+export function resolveSyncFolderTargets(
+  planSlug: AcervoPlanSlug,
+  selectedPack: AcervoSelectedPackSlug,
+  selectedTuning: AcervoTuningSlug,
+  allPastas: AcervoPastaRow[],
+  masterPasta?: AcervoMasterPastaConfig | null
+): SyncFolderTarget[] {
+  if (
+    (planSlug === 'master' || selectedPack === 'master') &&
+    masterPasta &&
+    masterPasta.active &&
+    isDriveFolderIdFilled(masterPasta.drive_folder_id)
+  ) {
+    return [
+      {
+        folderId: masterPasta.drive_folder_id.trim(),
+        folderLabel: masterPasta.label || 'Biblioteca Master — Acervo Completo',
+      },
+    ];
+  }
+
+  const rows = resolveAuthorizedFolderRows(
+    planSlug,
+    selectedPack,
+    selectedTuning,
+    allPastas
+  );
+
+  const unique = new Map<string, SyncFolderTarget>();
+  for (const row of rows) {
+    if (!row.active || !isDriveFolderIdFilled(row.drive_folder_id)) continue;
+    const folderId = row.drive_folder_id.trim();
+    if (!unique.has(folderId)) {
+      unique.set(folderId, {
+        folderId,
+        folderLabel: row.label,
+      });
+    }
+  }
+
+  return Array.from(unique.values());
+}
+
 /**
  * Disparo assíncrono best-effort para o Web App do Google Apps Script (Etapa 3).
- * Somente executa se APPS_SCRIPT_SYNC_URL e APPS_SCRIPT_SECRET estiverem definidos.
+ * Envia o segredo no corpo JSON pois Apps Script doPost não expõe headers customizados.
+ * Segue redirects 302 do Google Apps Script com `redirect: 'follow'`.
  */
 export async function triggerAppsScriptSyncBestEffort(
-  triggerReason: string
+  source: string
 ): Promise<void> {
   const url = (process.env.APPS_SCRIPT_SYNC_URL || '').trim();
   const secret = (process.env.APPS_SCRIPT_SECRET || '').trim();
   if (!url || !secret) return;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
+  const timer = setTimeout(() => controller.abort(), 8000);
 
   try {
     await fetch(url, {
       method: 'POST',
+      redirect: 'follow',
       headers: {
         'Content-Type': 'application/json',
-        'x-sync-secret': secret,
       },
       body: JSON.stringify({
-        trigger: triggerReason,
-        timestamp: new Date().toISOString(),
+        secret,
+        source,
       }),
       signal: controller.signal,
       cache: 'no-store',
@@ -310,6 +423,81 @@ export async function triggerAppsScriptSyncBestEffort(
       '[Acervo Sync Hook] Aviso best-effort ao Apps Script falhou (não bloqueante):',
       err instanceof Error ? err.message : err
     );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function triggerAppsScriptSyncInteractive(source: string): Promise<{
+  ok: boolean;
+  configured: boolean;
+  httpStatus?: number;
+  summary: string;
+  raw?: unknown;
+}> {
+  const url = (process.env.APPS_SCRIPT_SYNC_URL || '').trim();
+  const secret = (process.env.APPS_SCRIPT_SECRET || '').trim();
+  if (!url || !secret) {
+    return {
+      ok: false,
+      configured: false,
+      summary:
+        'APPS_SCRIPT_SYNC_URL e/ou APPS_SCRIPT_SECRET ainda não estão configuradas no servidor (Coolify).',
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        secret,
+        source,
+      }),
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+
+    const text = await res.text().catch(() => '');
+    let parsed: unknown = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = text ? text.slice(0, 300) : null;
+    }
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        configured: true,
+        httpStatus: res.status,
+        summary: `O Web App do Apps Script respondeu HTTP ${res.status}.`,
+        raw: parsed,
+      };
+    }
+
+    return {
+      ok: true,
+      configured: true,
+      httpStatus: res.status,
+      summary: 'Sincronização acionada com sucesso no Google Apps Script!',
+      raw: parsed,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      configured: true,
+      summary:
+        err instanceof Error
+          ? `Falha ao chamar o Apps Script: ${err.message}`
+          : 'Falha ao chamar o Google Apps Script.',
+    };
   } finally {
     clearTimeout(timer);
   }

@@ -5,6 +5,7 @@ import {
   isAcervoSubscriptionEntitled,
   validateAndNormalizeGoogleDriveEmail,
 } from '@/lib/acervo';
+import { triggerAppsScriptSyncBestEffort } from '@/lib/acervo-server';
 import { getAppSettings } from '@/lib/settings';
 import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
 import { getServerSessionUser } from '@/lib/supabase/server';
@@ -124,6 +125,8 @@ export async function POST(req: NextRequest) {
 
     const updatedRows = (await patchRes.json()) as AssinaturaAcervoRow[];
     const updatedSub = updatedRows[0] || null;
+
+    void triggerAppsScriptSyncBestEffort('update_email');
 
     return NextResponse.json({
       ok: true,

@@ -77,6 +77,18 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
+  const [syncEnvStatus, setSyncEnvStatus] = useState<{
+    hasSyncUrl: boolean;
+    hasSyncSecret: boolean;
+  }>({ hasSyncUrl: false, hasSyncSecret: false });
+  const [triggeringSync, setTriggeringSync] = useState<boolean>(false);
+  const [syncFeedback, setSyncFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [logResultFilter, setLogResultFilter] = useState<
+    'all' | 'ok' | 'skipped_whitelist' | 'error'
+  >('all');
 
   // Bloco 2: Assinaturas & Logs
   const [subscriptions, setSubscriptions] = useState<AdminAcervoSubscriptionRow[]>([]);
@@ -143,6 +155,9 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
           setSubscriptions(Array.isArray(data.subscriptions) ? data.subscriptions : []);
           setPlans(Array.isArray(data.plans) ? data.plans : []);
           setLogs(Array.isArray(data.logs) ? data.logs : []);
+          if (data.syncEnvStatus) {
+            setSyncEnvStatus(data.syncEnvStatus);
+          }
         }
       } finally {
         setLoadingSubs(false);
@@ -338,6 +353,37 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
     }
   };
 
+  const handleTriggerDriveSync = async () => {
+    setTriggeringSync(true);
+    setSyncFeedback(null);
+    try {
+      const res = await fetch('/api/admin/acervo/trigger-sync', {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.envStatus) {
+        setSyncEnvStatus(data.envStatus);
+      }
+      if (!res.ok || !data.ok) {
+        setSyncFeedback({
+          type: 'err',
+          text:
+            data.summary ||
+            data.error ||
+            'Não foi possível disparar a sincronização no Google Apps Script.',
+        });
+        return;
+      }
+      setSyncFeedback({
+        type: 'ok',
+        text: data.summary || 'Sincronização executada no Google Apps Script!',
+      });
+      await loadSubscriptions(statusFilter, subQuery);
+    } finally {
+      setTriggeringSync(false);
+    }
+  };
+
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingConfig(true);
@@ -386,6 +432,11 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
   );
 
   const showcaseVideoId = extractYouTubeVideoId(configForm.showcase_youtube_url);
+  const filteredLogs = useMemo(() => {
+    const recent30 = logs.slice(0, 30);
+    if (logResultFilter === 'all') return recent30;
+    return recent30.filter((l) => l.result === logResultFilter);
+  }, [logs, logResultFilter]);
 
   return (
     <div className="space-y-8">
@@ -679,22 +730,80 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
               acompanhe os últimos logs do Google Drive.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={checkingExpirations}
-            onClick={() => void handleCheckExpirations()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sax-300 border border-sax-500/40 text-xs font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
-          >
-            {checkingExpirations ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Clock className="w-3.5 h-3.5" />
-            )}
-            <span>Verificar vencimentos agora</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={triggeringSync}
+              onClick={() => void handleTriggerDriveSync()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+            >
+              {triggeringSync ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              <span>Sincronizar Google Drive agora</span>
+            </button>
+            <button
+              type="button"
+              disabled={checkingExpirations}
+              onClick={() => void handleCheckExpirations()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sax-300 border border-sax-500/40 text-xs font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+            >
+              {checkingExpirations ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Clock className="w-3.5 h-3.5" />
+              )}
+              <span>Verificar vencimentos agora</span>
+            </button>
+          </div>
         </div>
 
         <div className="p-4 sm:p-5 space-y-6">
+          {/* Status das variáveis de ambiente da ponte Google Apps Script (sem revelar valores) */}
+          <div className="p-3.5 rounded-2xl bg-studio-950 border border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-zinc-300">
+              Ponte Google Apps Script (Coolify):
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  syncEnvStatus.hasSyncUrl
+                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                }`}
+              >
+                APPS_SCRIPT_SYNC_URL: {syncEnvStatus.hasSyncUrl ? 'Configurada' : 'Ausente'}
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  syncEnvStatus.hasSyncSecret
+                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                }`}
+              >
+                APPS_SCRIPT_SECRET: {syncEnvStatus.hasSyncSecret ? 'Configurada' : 'Ausente'}
+              </span>
+            </div>
+          </div>
+
+          {syncFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                syncFeedback.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+              }`}
+            >
+              {syncFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{syncFeedback.text}</span>
+            </div>
+          )}
           {expirationSummary && (
             <div
               className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
@@ -954,8 +1063,16 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
                 ) : (
                   subscriptions.map((sub) => {
                     const busy = actionSubId === sub.id;
+                    const hasSyncError = sub.drive_sync_status === 'error';
                     return (
-                      <tr key={sub.id} className="hover:bg-zinc-900/40">
+                      <tr
+                        key={sub.id}
+                        className={
+                          hasSyncError
+                            ? 'bg-red-950/30 hover:bg-red-950/45'
+                            : 'hover:bg-zinc-900/40'
+                        }
+                      >
                         <td className="px-3 py-2.5">
                           <p className="font-bold text-white">
                             {sub.user_name || sub.user_email || sub.user_id.slice(0, 8)}
@@ -984,7 +1101,7 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
                             {sub.status}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-3 py-2.5 max-w-[220px]">
                           <span
                             className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                               SYNC_BADGE_MAP[sub.drive_sync_status] ||
@@ -993,6 +1110,14 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
                           >
                             {sub.drive_sync_status}
                           </span>
+                          {hasSyncError && sub.drive_sync_error && (
+                            <p
+                              className="text-[10px] text-red-300 mt-1 break-words leading-snug"
+                              title={sub.drive_sync_error}
+                            >
+                              {sub.drive_sync_error}
+                            </p>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-zinc-300 whitespace-nowrap">
                           {sub.current_period_end
@@ -1038,13 +1163,31 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
             </table>
           </div>
 
-          {/* Logs recentes de sincronização do Drive */}
-          <div className="space-y-2">
-            <h4 className="text-xs font-extrabold text-zinc-200 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-sax-400" />
-              <span>Últimos Logs de Sincronização (acervo_drive_sync_logs)</span>
-            </h4>
-            <div className="overflow-x-auto max-h-[260px] overflow-y-auto rounded-xl border border-zinc-800">
+          {/* Logs recentes de sincronização do Drive (últimos 30 com filtro) */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-extrabold text-zinc-200 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-sax-400" />
+                <span>Últimos 30 Logs de Sincronização (acervo_drive_sync_logs)</span>
+              </h4>
+              <div className="flex items-center gap-1.5 text-[11px]">
+                {(['all', 'ok', 'skipped_whitelist', 'error'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setLogResultFilter(f)}
+                    className={`px-2.5 py-0.5 rounded-lg font-bold border transition ${
+                      logResultFilter === f
+                        ? 'bg-[#D97706] text-studio-950 border-sax-400'
+                        : 'bg-studio-950 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
+                    }`}
+                  >
+                    {f === 'all' ? 'Todos' : f}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="overflow-x-auto max-h-[280px] overflow-y-auto rounded-xl border border-zinc-800">
               <table className="w-full text-xs text-left min-w-[680px]">
                 <thead className="bg-studio-950 text-zinc-400 sticky top-0">
                   <tr>
@@ -1057,16 +1200,24 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/70">
-                  {logs.length === 0 ? (
+                  {filteredLogs.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-3 py-6 text-center text-zinc-500">
-                        Nenhum log registrado ainda (a sincronização automática com o Google Drive
-                        entra na Etapa 3).
+                        {logs.length === 0
+                          ? 'Nenhum log registrado ainda (ative o Apps Script da Etapa 3 para começar a sincronizar).'
+                          : 'Nenhum log encontrado para este filtro.'}
                       </td>
                     </tr>
                   ) : (
-                    logs.map((log) => (
-                      <tr key={log.id} className="hover:bg-zinc-900/40">
+                    filteredLogs.map((log) => (
+                      <tr
+                        key={log.id}
+                        className={
+                          log.result === 'error'
+                            ? 'bg-red-950/25 hover:bg-red-950/40'
+                            : 'hover:bg-zinc-900/40'
+                        }
+                      >
                         <td className="px-3 py-2 font-mono font-bold text-sax-300">
                           {log.action}
                         </td>
@@ -1074,8 +1225,20 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
                         <td className="px-3 py-2 font-mono text-zinc-400">
                           {log.drive_folder_id}
                         </td>
-                        <td className="px-3 py-2 font-bold">{log.result}</td>
-                        <td className="px-3 py-2 text-zinc-400 truncate max-w-[220px]">
+                        <td className="px-3 py-2">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              log.result === 'ok'
+                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                                : log.result === 'skipped_whitelist'
+                                ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+                                : 'bg-red-500/15 border-red-500/35 text-red-300'
+                            }`}
+                          >
+                            {log.result}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-zinc-400 truncate max-w-[240px]">
                           {log.details || '—'}
                         </td>
                         <td className="px-3 py-2 text-zinc-400 whitespace-nowrap">

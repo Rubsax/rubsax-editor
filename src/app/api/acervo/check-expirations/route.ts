@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import type { AssinaturaAcervoWithPlan } from '@/lib/acervo';
 import {
@@ -10,6 +9,7 @@ import {
   getPlanNameForSub,
   resolveNotificationRecipientsForUser,
   triggerAppsScriptSyncBestEffort,
+  verifyAppsScriptSecretHeader,
 } from '@/lib/acervo-server';
 import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
 import { getServerSessionUser, isAdminEmail } from '@/lib/supabase/server';
@@ -18,15 +18,6 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function isValidSyncSecret(provided: string | null): boolean {
-  const configured = (process.env.APPS_SCRIPT_SECRET || '').trim();
-  if (!configured || !provided) return false;
-  const a = Buffer.from(configured, 'utf8');
-  const b = Buffer.from(provided.trim(), 'utf8');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
 
 function toSpDateKey(input: string | number | Date): string {
   try {
@@ -42,13 +33,13 @@ function toSpDateKey(input: string | number | Date): string {
 }
 
 export async function POST(req: NextRequest) {
-  const syncSecretHeader = req.headers.get('x-sync-secret');
-  const secretAuthorized = isValidSyncSecret(syncSecretHeader);
+  const user = await getServerSessionUser();
+  const isAdmin = Boolean(user && isAdminEmail(user.email));
 
-  if (!secretAuthorized) {
-    const user = await getServerSessionUser();
-    if (!user || !isAdminEmail(user.email)) {
-      return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
+  if (!isAdmin) {
+    const auth = verifyAppsScriptSecretHeader(req.headers);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
   }
 

@@ -7,6 +7,7 @@ import {
   isValidPlanSlug,
   normalizeSelectionForPlan,
 } from '@/lib/acervo';
+import { triggerAppsScriptSyncBestEffort } from '@/lib/acervo-server';
 import { getAppSettings } from '@/lib/settings';
 import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
 import { getServerSessionUser } from '@/lib/supabase/server';
@@ -148,6 +149,9 @@ export async function POST(req: NextRequest) {
     }
 
     const updatedRows = (await patchRes.json()) as AssinaturaAcervoWithPlan[];
+
+    void triggerAppsScriptSyncBestEffort('update_selection');
+
     return NextResponse.json({
       ok: true,
       message:

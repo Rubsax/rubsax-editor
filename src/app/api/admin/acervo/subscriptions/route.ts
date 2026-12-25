@@ -8,6 +8,10 @@ import {
   normalizeSelectionForPlan,
   validateAndNormalizeGoogleDriveEmail,
 } from '@/lib/acervo';
+import {
+  getAppsScriptEnvStatus,
+  triggerAppsScriptSyncBestEffort,
+} from '@/lib/acervo-server';
 import { getAppSettings } from '@/lib/settings';
 import {
   type ProfileRow,
@@ -162,6 +166,7 @@ export async function GET(req: NextRequest) {
       subscriptions: enriched,
       plans: Array.isArray(plans) ? plans : [],
       logs: Array.isArray(logs) ? logs : [],
+      syncEnvStatus: getAppsScriptEnvStatus(),
     });
   } catch (err: unknown) {
     return NextResponse.json(
@@ -339,6 +344,9 @@ export async function POST(req: NextRequest) {
       }
 
       const createdRows = (await insertRes.json()) as AssinaturaAcervoWithPlan[];
+
+      void triggerAppsScriptSyncBestEffort('admin_grant_manual');
+
       return NextResponse.json({
         ok: true,
         message: `Assinatura ${plan.name} ativada por ${days} dias!`,
@@ -408,6 +416,9 @@ export async function POST(req: NextRequest) {
       }
 
       const updatedRows = (await patchRes.json()) as AssinaturaAcervoWithPlan[];
+
+      void triggerAppsScriptSyncBestEffort(`admin_status_${body.status}`);
+
       return NextResponse.json({
         ok: true,
         message: `Status atualizado para "${body.status}".`,

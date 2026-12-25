@@ -152,10 +152,14 @@ export default function AcervoClient({
   const [pendingCheckoutMethod, setPendingCheckoutMethod] =
     useState<CheckoutMethodIntent | null>(null);
 
-  // Estado da vitrine (quando NÃO tem assinatura ativa)
-  const [selectedPlanSlug, setSelectedPlanSlug] = useState<AcervoPlanSlug>('completo');
-  const [selectedPack, setSelectedPack] = useState<string>('harpa');
-  const [selectedTuning, setSelectedTuning] = useState<string>('mib');
+  // Estado da vitrine (quando NÃO tem assinatura ativa) — nada pré-selecionado para evitar erro de escolha
+  const [selectedPlanSlug, setSelectedPlanSlug] = useState<AcervoPlanSlug | null>(null);
+  const [selectedPack, setSelectedPack] = useState<string>('');
+  const [selectedTuning, setSelectedTuning] = useState<string>('');
+  const configSectionRef = useRef<HTMLElement | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    method: 'card' | 'pix' | 'admin';
+  } | null>(null);
   const [driveEmailInput, setDriveEmailInput] = useState<string>(() =>
     getSuggestedGoogleDriveEmail(ctxUser?.email)
   );
@@ -403,9 +407,97 @@ export default function AcervoClient({
   );
 
   const activePlanObj = useMemo(
-    () => plans.find((p) => p.slug === selectedPlanSlug) || plans[1] || plans[0],
+    () => (selectedPlanSlug ? plans.find((p) => p.slug === selectedPlanSlug) || null : null),
     [plans, selectedPlanSlug]
   );
+
+  const showcaseChecklist = useMemo(() => {
+    const planOk = Boolean(selectedPlanSlug);
+    const packOk =
+      selectedPlanSlug === 'master'
+        ? true
+        : Boolean(selectedPlanSlug && selectedPack);
+    const tuningOk =
+      selectedPlanSlug === 'master' || selectedPlanSlug === 'completo'
+        ? true
+        : Boolean(selectedPlanSlug === 'essencial' && selectedTuning);
+    const emailOk = driveEmailValidation.valid;
+
+    return {
+      planOk,
+      packOk,
+      tuningOk,
+      emailOk,
+      allOk: planOk && packOk && tuningOk && emailOk,
+    };
+  }, [selectedPlanSlug, selectedPack, selectedTuning, driveEmailValidation.valid]);
+
+  const handleSelectPlanCard = (slug: AcervoPlanSlug) => {
+    setSelectedPlanSlug(slug);
+    setShowcaseMsg(null);
+    if (slug === 'master') {
+      setSelectedPack('master');
+      setSelectedTuning('completo');
+    } else if (slug === 'completo') {
+      if (selectedPack === 'master') setSelectedPack('');
+      setSelectedTuning('completo');
+    } else {
+      if (selectedPack === 'master') setSelectedPack('');
+      if (selectedTuning === 'completo') setSelectedTuning('');
+    }
+    setTimeout(() => {
+      configSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleRequestShowcaseCheckout = (method: 'card' | 'pix' | 'admin') => {
+    setShowcaseMsg(null);
+
+    if (!selectedPlanSlug) {
+      setShowcaseMsg({
+        type: 'err',
+        text: 'Escolha primeiro um dos 3 planos acima (Essencial, Completo ou Master).',
+      });
+      return;
+    }
+
+    if (selectedPlanSlug !== 'master' && !selectedPack) {
+      setShowcaseMsg({
+        type: 'err',
+        text: 'Selecione qual Pacote você deseja (Harpa Cristã, Coleção Gospel ou Repertório Geral).',
+      });
+      configSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    if (selectedPlanSlug === 'essencial' && !selectedTuning) {
+      setShowcaseMsg({
+        type: 'err',
+        text: 'No plano Essencial, selecione a Afinação do seu instrumento (Dó, Sib, Mib ou Clave de Fá).',
+      });
+      configSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    if (!driveEmailValidation.valid) {
+      setShowcaseMsg({
+        type: 'err',
+        text:
+          driveEmailValidation.error ||
+          'Informe um e-mail Google válido para liberar as pastas no Google Drive.',
+      });
+      configSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    if (method !== 'admin' && !ctxUser) {
+      setPendingCheckoutMethod(method);
+      setAuthModalOpen(true);
+      return;
+    }
+
+    setConfirmModal({ method });
+  };
 
   const subscriberPlanSlug = useMemo(
     () => getPlanSlugFromSubscription(subscription),
@@ -513,6 +605,13 @@ export default function AcervoClient({
 
   const handleSimulateAdminActivation = async () => {
     setShowcaseMsg(null);
+    if (!selectedPlanSlug) {
+      setShowcaseMsg({
+        type: 'err',
+        text: 'Escolha primeiro um dos 3 planos antes de simular a ativação.',
+      });
+      return;
+    }
     if (!driveEmailValidation.valid) {
       setShowcaseMsg({
         type: 'err',
@@ -680,8 +779,13 @@ export default function AcervoClient({
       ? Math.max(0, expiresAtMs - pixNowMs)
       : 0;
     const totalSec = Math.floor(diffMs / 1000);
-    const mins = Math.floor(totalSec / 60);
+    const hours = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
     const secs = totalSec % 60;
+    const formattedClock =
+      hours > 0
+        ? `${hours}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`
+        : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
     return (
       <div
@@ -810,7 +914,7 @@ export default function AcervoClient({
                           <span>Expira em</span>
                         </span>
                         <span className="font-mono font-extrabold text-sax-300 tabular-nums">
-                          {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+                          {formattedClock}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 text-zinc-400 justify-center">
@@ -1552,7 +1656,7 @@ export default function AcervoClient({
             <button
               key={plan.slug}
               type="button"
-              onClick={() => setSelectedPlanSlug(plan.slug)}
+              onClick={() => handleSelectPlanCard(plan.slug)}
               className={`text-left rounded-3xl p-5 sm:p-6 border-2 transition-all flex flex-col justify-between gap-5 ${
                 isSelected
                   ? 'bg-gradient-to-b from-sax-500/15 to-studio-900 border-sax-500 shadow-xl shadow-sax-500/15'
@@ -1629,8 +1733,26 @@ export default function AcervoClient({
         })}
       </section>
 
-      {/* Configurador Condicional + Checkout Real */}
-      <section className="rounded-3xl bg-studio-900 border border-zinc-800 p-5 sm:p-7 space-y-6">
+      {/* Configurador Condicional + Checklist + Checkout Real */}
+      <section
+        ref={configSectionRef}
+        className="scroll-mt-24 rounded-3xl bg-studio-900 border border-zinc-800 p-5 sm:p-7 space-y-6"
+      >
+        {!selectedPlanSlug ? (
+          <div className="py-6 text-center space-y-2">
+            <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-sax-500/15 border border-sax-500/35 text-sax-300">
+              Passo 2 de 2
+            </span>
+            <h3 className="text-lg font-extrabold text-white">
+              Selecione um dos 3 planos acima para personalizar seu acesso
+            </h3>
+            <p className="text-xs text-zinc-400 max-w-md mx-auto">
+              Ao escolher Essencial, Completo ou Master, os campos de pacote, afinação e e-mail do
+              Google Drive serão exibidos aqui.
+            </p>
+          </div>
+        ) : (
+          <>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-sax-400">
@@ -1775,20 +1897,103 @@ export default function AcervoClient({
           </div>
         )}
 
+        {/* Checklist visual vivo antes do pagamento */}
+        <div className="p-4 rounded-2xl bg-studio-950 border border-zinc-800 space-y-2.5 text-xs">
+          <p className="text-[11px] font-extrabold uppercase tracking-wider text-sax-400">
+            Checklist antes de finalizar
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div
+              className={`px-3 py-2 rounded-xl border flex items-center gap-2 font-semibold ${
+                showcaseChecklist.planOk
+                  ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+                  : 'bg-amber-950/25 border-amber-500/35 text-amber-200'
+              }`}
+            >
+              {showcaseChecklist.planOk ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              )}
+              <span className="truncate">
+                Plano: <strong>{activePlanObj?.name}</strong>
+              </span>
+            </div>
+
+            <div
+              className={`px-3 py-2 rounded-xl border flex items-center gap-2 font-semibold ${
+                showcaseChecklist.packOk
+                  ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+                  : 'bg-amber-950/25 border-amber-500/35 text-amber-200'
+              }`}
+            >
+              {showcaseChecklist.packOk ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              )}
+              <span className="truncate">
+                {selectedPlanSlug === 'master'
+                  ? '3 pacotes inclusos'
+                  : selectedPack
+                  ? getPackLabel(selectedPack)
+                  : 'Escolha o pacote'}
+              </span>
+            </div>
+
+            <div
+              className={`px-3 py-2 rounded-xl border flex items-center gap-2 font-semibold ${
+                showcaseChecklist.tuningOk
+                  ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+                  : 'bg-amber-950/25 border-amber-500/35 text-amber-200'
+              }`}
+            >
+              {showcaseChecklist.tuningOk ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              )}
+              <span className="truncate">
+                {selectedPlanSlug !== 'essencial'
+                  ? '4 afinações inclusas'
+                  : selectedTuning
+                  ? getTuningLabel(selectedTuning)
+                  : 'Escolha a afinação'}
+              </span>
+            </div>
+
+            <div
+              className={`px-3 py-2 rounded-xl border flex items-center gap-2 font-semibold ${
+                showcaseChecklist.emailOk
+                  ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-200'
+                  : 'bg-amber-950/25 border-amber-500/35 text-amber-200'
+              }`}
+            >
+              {showcaseChecklist.emailOk ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              )}
+              <span className="truncate">
+                {showcaseChecklist.emailOk
+                  ? driveEmailValidation.email
+                  : 'E-mail Google do Drive'}
+              </span>
+            </div>
+          </div>
+        </div>
+
         {/* Botões Reais de Checkout: Cartão Recorrente + Pix 30 dias */}
         <div className="pt-2 flex flex-wrap items-center gap-3">
           <button
             type="button"
             disabled={checkoutBusy !== null}
-            onClick={() =>
-              void startCheckoutFlow('card', {
-                planSlug: selectedPlanSlug,
-                pack: selectedPack,
-                tuning: selectedTuning,
-                googleDriveEmail: driveEmailInput,
-              })
-            }
-            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg shadow-sax-500/25 disabled:opacity-50 active:scale-[0.97] transition"
+            onClick={() => handleRequestShowcaseCheckout('card')}
+            className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-lg disabled:opacity-50 active:scale-[0.97] transition ${
+              showcaseChecklist.allOk
+                ? 'bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 shadow-sax-500/25'
+                : 'bg-zinc-800 border border-zinc-600 text-zinc-300'
+            }`}
           >
             {checkoutBusy === 'card' ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1802,14 +2007,7 @@ export default function AcervoClient({
             <button
               type="button"
               disabled={checkoutBusy !== null}
-              onClick={() =>
-                void startCheckoutFlow('pix', {
-                  planSlug: selectedPlanSlug,
-                  pack: selectedPack,
-                  tuning: selectedTuning,
-                  googleDriveEmail: driveEmailInput,
-                })
-              }
+              onClick={() => handleRequestShowcaseCheckout('pix')}
               className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-sax-500/45 text-sax-300 text-xs sm:text-sm font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
             >
               {checkoutBusy === 'pix' ? (
@@ -1836,7 +2034,7 @@ export default function AcervoClient({
             <button
               type="button"
               disabled={checkoutBusy !== null}
-              onClick={() => void handleSimulateAdminActivation()}
+              onClick={() => handleRequestShowcaseCheckout('admin')}
               className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/45 text-emerald-200 text-xs sm:text-sm font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
             >
               {checkoutBusy === 'admin' ? (
@@ -1848,7 +2046,111 @@ export default function AcervoClient({
             </button>
           )}
         </div>
+          </>
+        )}
       </section>
+
+      {/* Modal rápido de conferência final antes de abrir pagamento */}
+      {confirmModal && selectedPlanSlug && activePlanObj && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn overscroll-y-none"
+          onClick={() => setConfirmModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-studio-900 border-2 border-sax-500/50 shadow-2xl overflow-hidden text-zinc-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-sax-400" />
+                <span>Confira sua escolha antes de pagar</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                className="p-1.5 rounded-lg bg-zinc-800 text-zinc-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-xs sm:text-sm">
+              <div className="p-4 rounded-2xl bg-studio-950 border border-zinc-800 space-y-2">
+                <div className="flex justify-between gap-2">
+                  <span className="text-zinc-400">Plano:</span>
+                  <strong className="text-white">
+                    {activePlanObj.name} ({formatCentsToBRL(activePlanObj.price_cents)}/mês)
+                  </strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-zinc-400">Pacote:</span>
+                  <strong className="text-white text-right">
+                    {selectedPlanSlug === 'master'
+                      ? 'Acervo Completo (Harpa, Gospel e Geral)'
+                      : getPackLabel(selectedPack)}
+                  </strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-zinc-400">Afinação:</span>
+                  <strong className="text-white text-right">
+                    {selectedPlanSlug === 'essencial'
+                      ? getTuningLabel(selectedTuning)
+                      : 'Todas as 4 afinações'}
+                  </strong>
+                </div>
+                <div className="flex justify-between gap-2 pt-2 border-t border-zinc-800">
+                  <span className="text-zinc-400 shrink-0">E-mail Google:</span>
+                  <strong className="text-sax-300 font-mono text-right break-all">
+                    {driveEmailValidation.email}
+                  </strong>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-zinc-400 leading-relaxed">
+                Trocas de pacote, afinação ou e-mail Google após ativação têm intervalo de{' '}
+                <strong>{acervoConfig.selection_change_cooldown_days} dias</strong>. Confira se
+                está tudo certo antes de continuar!
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setConfirmModal(null)}
+                  className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-xs"
+                >
+                  Voltar e ajustar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const method = confirmModal.method;
+                    setConfirmModal(null);
+                    if (method === 'admin') {
+                      void handleSimulateAdminActivation();
+                    } else {
+                      void startCheckoutFlow(method, {
+                        planSlug: selectedPlanSlug,
+                        pack: selectedPack,
+                        tuning: selectedTuning,
+                        googleDriveEmail: driveEmailValidation.email,
+                      });
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 font-extrabold text-xs"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>
+                    {confirmModal.method === 'admin'
+                      ? 'Confirmar Simulação Admin'
+                      : confirmModal.method === 'card'
+                      ? 'Tudo certo, ir para Cartão'
+                      : 'Tudo certo, gerar QR Code Pix'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {renderPixModal()}
 
