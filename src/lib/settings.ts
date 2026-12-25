@@ -1,4 +1,9 @@
 import {
+  type AcervoConfig,
+  DEFAULT_ACERVO_CONFIG,
+  sanitizeAcervoConfig,
+} from './acervo';
+import {
   getSupabaseUrl,
   isSupabaseConfigured,
   supabaseAdminFetch,
@@ -66,6 +71,7 @@ export interface AppSettings {
   support_links: SupportLinksSettings;
   tutorial: TutorialSettings;
   free_pass: FreePassSettings;
+  acervo_config: AcervoConfig;
 }
 
 export type AppSettingKey = keyof AppSettings;
@@ -78,6 +84,7 @@ export const SETTING_DESCRIPTIONS: Record<AppSettingKey, string> = {
   support_links: 'Links oficiais de suporte, WhatsApp, loja e catálogo.',
   tutorial: 'Vídeo tutorial oficial do YouTube exibido na tela inicial e no botão Tutorial.',
   free_pass: 'Configurações do Modo Gratuito (Passe por conta), cooldown, anti-abuso e rodapé no PDF.',
+  acervo_config: 'Configurações da Área de Assinantes do Acervo (tolerância, cooldowns, Pix 30d e vídeo da vitrine).',
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -129,6 +136,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     pdf_watermark_enabled: true,
     pdf_watermark_text: 'Transposto gratuitamente em app.rubsax.com.br',
   },
+  acervo_config: { ...DEFAULT_ACERVO_CONFIG },
 };
 
 const CACHE_TTL_MS = 60 * 1000;
@@ -150,6 +158,7 @@ function mergeSettingsWithDefaults(rows: Array<{ key: string; value: unknown }>)
     support_links: { ...DEFAULT_APP_SETTINGS.support_links },
     tutorial: { ...DEFAULT_APP_SETTINGS.tutorial },
     free_pass: { ...DEFAULT_APP_SETTINGS.free_pass },
+    acervo_config: { ...DEFAULT_APP_SETTINGS.acervo_config },
   };
 
   for (const row of rows) {
@@ -283,6 +292,8 @@ function mergeSettingsWithDefaults(rows: Array<{ key: string; value: unknown }>)
             ? val.pdf_watermark_text.trim()
             : merged.free_pass.pdf_watermark_text,
       };
+    } else if (row.key === 'acervo_config') {
+      merged.acervo_config = sanitizeAcervoConfig(val, merged.acervo_config);
     }
   }
 
@@ -362,6 +373,10 @@ export async function saveAppSettings(
       key: 'free_pass',
       value: { ...current.free_pass, ...(nextPartial.free_pass || {}) },
     },
+    {
+      key: 'acervo_config',
+      value: { ...current.acervo_config },
+    },
   ]);
 
   const nowIso = new Date().toISOString();
@@ -403,4 +418,54 @@ export async function saveAppSettings(
   };
 
   return sanitized;
+}
+
+export async function saveAcervoConfig(
+  nextPartial: Partial<AcervoConfig>,
+  updatedByEmail: string
+): Promise<AcervoConfig> {
+  if (!isSupabaseConfigured()) {
+    throw new Error('Supabase não configurado no servidor.');
+  }
+
+  const current = await getAppSettings();
+  const sanitizedConfig = sanitizeAcervoConfig(
+    { ...current.acervo_config, ...(nextPartial || {}) },
+    current.acervo_config
+  );
+  const nowIso = new Date().toISOString();
+
+  const res = await supabaseAdminFetch('/rest/v1/app_settings?on_conflict=key', {
+    method: 'POST',
+    headers: {
+      Prefer: 'resolution=merge-duplicates,return=minimal',
+    },
+    body: JSON.stringify([
+      {
+        key: 'acervo_config',
+        value: sanitizedConfig,
+        description: SETTING_DESCRIPTIONS.acervo_config,
+        updated_at: nowIso,
+        updated_by: updatedByEmail,
+      },
+    ]),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(
+      `Falha ao salvar configurações do Acervo no Supabase: ${errText || res.status}`
+    );
+  }
+
+  invalidateSettingsCache();
+  settingsCache = {
+    data: {
+      ...current,
+      acervo_config: sanitizedConfig,
+    },
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  };
+
+  return sanitizedConfig;
 }

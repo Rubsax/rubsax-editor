@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
       access,
       settings,
       activeSubscription,
+      activeAcervoSubscription,
       activeSingleUnlocks,
       freePassStatus,
     } = await resolveUserAccessSnapshot(user, fileHash);
@@ -24,6 +25,7 @@ export async function GET(req: NextRequest) {
       isDev,
       access,
       activeSubscription,
+      activeAcervoSubscription,
       activeSingleUnlocks,
       freePassStatus,
       settings: {
@@ -43,6 +45,7 @@ export async function GET(req: NextRequest) {
           unlock_hours: settings.free_pass.unlock_hours,
           pdf_watermark_enabled: settings.free_pass.pdf_watermark_enabled,
         },
+        acervo_config: settings.acervo_config,
       },
     });
   } catch {

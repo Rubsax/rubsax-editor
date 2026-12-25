@@ -1,0 +1,1112 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ACERVO_BASE_TUNINGS,
+  ACERVO_PACKS,
+  type AcervoConfig,
+  type AcervoDriveSyncLogRow,
+  type AcervoPastaRow,
+  type AcervoPlanSlug,
+  type AcervoPlanoRow,
+  type AssinaturaAcervoWithPlan,
+  DEFAULT_ACERVO_CONFIG,
+  extractDriveFolderId,
+  formatCentsToBRL,
+  getPackLabel,
+  getTuningLabel,
+  isDriveFolderIdFilled,
+} from '@/lib/acervo';
+import { extractYouTubeVideoId } from '@/lib/youtube';
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  Clock,
+  Crown,
+  ExternalLink,
+  FolderOpen,
+  Loader2,
+  PlayCircle,
+  RefreshCw,
+  Save,
+  Search,
+  Sliders,
+  UserPlus,
+} from 'lucide-react';
+
+interface AdminAcervoSubscriptionRow extends AssinaturaAcervoWithPlan {
+  user_email: string;
+  user_name: string;
+}
+
+const STATUS_BADGE_MAP: Record<string, string> = {
+  active: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+  past_due: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+  pending_payment: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+  canceled: 'bg-zinc-700/50 text-zinc-200 border-zinc-600',
+  expired: 'bg-zinc-800 text-zinc-400 border-zinc-700',
+  revoked: 'bg-red-500/15 text-red-300 border-red-500/35',
+};
+
+const SYNC_BADGE_MAP: Record<string, string> = {
+  synced: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+  pending: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+  error: 'bg-red-500/15 text-red-300 border-red-500/35',
+  revoked: 'bg-zinc-800 text-zinc-400 border-zinc-700',
+};
+
+export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
+  // Bloco 1: Pastas do Drive
+  const [pastas, setPastas] = useState<AcervoPastaRow[]>([]);
+  const [loadingPastas, setLoadingPastas] = useState<boolean>(true);
+  const [savingPastas, setSavingPastas] = useState<boolean>(false);
+  const [pastasFeedback, setPastasFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  // Bloco 2: Assinaturas & Logs
+  const [subscriptions, setSubscriptions] = useState<AdminAcervoSubscriptionRow[]>([]);
+  const [plans, setPlans] = useState<AcervoPlanoRow[]>([]);
+  const [logs, setLogs] = useState<AcervoDriveSyncLogRow[]>([]);
+  const [loadingSubs, setLoadingSubs] = useState<boolean>(true);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [subQuery, setSubQuery] = useState<string>('');
+  const [subFeedback, setSubFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [actionSubId, setActionSubId] = useState<string | null>(null);
+
+  // Form manual grant
+  const [grantEmail, setGrantEmail] = useState<string>(adminEmail);
+  const [grantDriveEmail, setGrantDriveEmail] = useState<string>(
+    adminEmail.toLowerCase().endsWith('@gmail.com') ? adminEmail.toLowerCase() : ''
+  );
+  const [grantPlanSlug, setGrantPlanSlug] = useState<AcervoPlanSlug>('master');
+  const [grantPack, setGrantPack] = useState<string>('harpa');
+  const [grantTuning, setGrantTuning] = useState<string>('mib');
+  const [grantDays, setGrantDays] = useState<number>(30);
+  const [grantNotes, setGrantNotes] = useState<string>('');
+  const [grantBusy, setGrantBusy] = useState<boolean>(false);
+
+  // Bloco 3: Configurações (acervo_config)
+  const [configForm, setConfigForm] = useState<AcervoConfig>(DEFAULT_ACERVO_CONFIG);
+  const [loadingConfig, setLoadingConfig] = useState<boolean>(true);
+  const [savingConfig, setSavingConfig] = useState<boolean>(false);
+  const [configFeedback, setConfigFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const loadPastas = useCallback(async () => {
+    setLoadingPastas(true);
+    try {
+      const res = await fetch('/api/admin/acervo/pastas', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.pastas)) {
+        setPastas(data.pastas);
+      }
+    } finally {
+      setLoadingPastas(false);
+    }
+  }, []);
+
+  const loadSubscriptions = useCallback(
+    async (nextStatus = statusFilter, nextQ = subQuery) => {
+      setLoadingSubs(true);
+      try {
+        const res = await fetch(
+          `/api/admin/acervo/subscriptions?status=${encodeURIComponent(
+            nextStatus
+          )}&q=${encodeURIComponent(nextQ)}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          setSubscriptions(Array.isArray(data.subscriptions) ? data.subscriptions : []);
+          setPlans(Array.isArray(data.plans) ? data.plans : []);
+          setLogs(Array.isArray(data.logs) ? data.logs : []);
+        }
+      } finally {
+        setLoadingSubs(false);
+      }
+    },
+    [statusFilter, subQuery]
+  );
+
+  const loadConfig = useCallback(async () => {
+    setLoadingConfig(true);
+    try {
+      const res = await fetch('/api/admin/acervo/config', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.acervoConfig) {
+        setConfigForm({ ...DEFAULT_ACERVO_CONFIG, ...data.acervoConfig });
+      }
+    } finally {
+      setLoadingConfig(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPastas();
+    void loadConfig();
+  }, [loadPastas, loadConfig]);
+
+  useEffect(() => {
+    void loadSubscriptions(statusFilter, subQuery);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter]);
+
+  const handlePastaFieldChange = (
+    id: string,
+    field: 'drive_folder_id' | 'drive_folder_url' | 'active',
+    value: string | boolean
+  ) => {
+    setPastas((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        if (field === 'drive_folder_id' && typeof value === 'string') {
+          const maybeExtracted = value.includes('drive.google.com')
+            ? extractDriveFolderId(value)
+            : value;
+          return {
+            ...p,
+            drive_folder_id: maybeExtracted,
+            drive_folder_url:
+              value.includes('drive.google.com') && !p.drive_folder_url
+                ? value.trim()
+                : p.drive_folder_url,
+          };
+        }
+        return { ...p, [field]: value };
+      })
+    );
+  };
+
+  const handleSavePastas = async () => {
+    setSavingPastas(true);
+    setPastasFeedback(null);
+    try {
+      const res = await fetch('/api/admin/acervo/pastas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: pastas.map((p) => ({
+            id: p.id,
+            drive_folder_id: p.drive_folder_id,
+            drive_folder_url: p.drive_folder_url,
+            active: p.active,
+          })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPastasFeedback({
+          type: 'err',
+          text: data.error || 'Erro ao salvar mapa de pastas.',
+        });
+        return;
+      }
+      if (Array.isArray(data.pastas)) {
+        setPastas(data.pastas);
+      }
+      setPastasFeedback({
+        type: 'ok',
+        text: data.message || 'Mapa de pastas salvo com sucesso!',
+      });
+    } finally {
+      setSavingPastas(false);
+    }
+  };
+
+  const handleGrantManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGrantBusy(true);
+    setSubFeedback(null);
+    try {
+      const res = await fetch('/api/admin/acervo/subscriptions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'grant_manual',
+          targetEmail: grantEmail,
+          googleDriveEmail: grantDriveEmail,
+          planSlug: grantPlanSlug,
+          selectedPack: grantPlanSlug === 'master' ? 'master' : grantPack,
+          selectedTuning:
+            grantPlanSlug === 'essencial' ? grantTuning : 'completo',
+          days: grantDays,
+          notes: grantNotes || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSubFeedback({
+          type: 'err',
+          text: data.error || 'Erro ao conceder assinatura manual.',
+        });
+        return;
+      }
+      setSubFeedback({
+        type: 'ok',
+        text: data.message || 'Assinatura ativada com sucesso!',
+      });
+      setGrantNotes('');
+      await loadSubscriptions(statusFilter, subQuery);
+    } finally {
+      setGrantBusy(false);
+    }
+  };
+
+  const handleUpdateSubStatus = async (
+    subscriptionId: string,
+    status: 'expired' | 'revoked' | 'active'
+  ) => {
+    setActionSubId(subscriptionId);
+    setSubFeedback(null);
+    try {
+      const res = await fetch('/api/admin/acervo/subscriptions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_status',
+          subscriptionId,
+          status,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSubFeedback({
+          type: 'err',
+          text: data.error || 'Erro ao atualizar status.',
+        });
+        return;
+      }
+      setSubFeedback({
+        type: 'ok',
+        text: data.message || 'Status atualizado.',
+      });
+      await loadSubscriptions(statusFilter, subQuery);
+    } finally {
+      setActionSubId(null);
+    }
+  };
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingConfig(true);
+    setConfigFeedback(null);
+    try {
+      const res = await fetch('/api/admin/acervo/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(configForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setConfigFeedback({
+          type: 'err',
+          text: data.error || 'Erro ao salvar configurações do Acervo.',
+        });
+        return;
+      }
+      if (data.acervoConfig) {
+        setConfigForm(data.acervoConfig);
+      }
+      setConfigFeedback({
+        type: 'ok',
+        text:
+          data.message ||
+          'Configurações do Acervo salvas e cache invalidado imediatamente!',
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const groupedPastas = useMemo(() => {
+    return ACERVO_PACKS.map((pack) => ({
+      pack,
+      rows: pastas.filter((p) => p.pack_slug === pack.slug),
+    }));
+  }, [pastas]);
+
+  const filledCount = useMemo(
+    () =>
+      pastas.filter(
+        (p) => isDriveFolderIdFilled(p.drive_folder_id) || Boolean(p.drive_folder_url?.trim())
+      ).length,
+    [pastas]
+  );
+
+  const showcaseVideoId = extractYouTubeVideoId(configForm.showcase_youtube_url);
+
+  return (
+    <div className="space-y-8">
+      {/* Cabeçalho informativo da aba */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-studio-900 border border-zinc-800">
+        <div>
+          <h2 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+            <FolderOpen className="w-4 h-4 text-sax-400" />
+            <span>Assinantes Acervo Rubsax (v2.0 — Etapa 1)</span>
+          </h2>
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Gerencie as 15 pastas restritas do Google Drive, assinaturas/testes e configurações
+            dinâmicas (<code className="text-sax-300">acervo_config</code>).
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            void loadPastas();
+            void loadSubscriptions(statusFilter, subQuery);
+            void loadConfig();
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-sax-300 border border-zinc-700 active:scale-[0.97] transition"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Recarregar Tudo</span>
+        </button>
+      </div>
+
+      {/* BLOCO 1: MAPA DE PASTAS DO DRIVE (acervo_pastas) */}
+      <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
+        <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400">
+              1. Mapa de Pastas do Google Drive (acervo_pastas)
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              {filledCount} de {pastas.length || 15} combinações configuradas. Cole o ID ou a URL
+              completa da pasta do Drive — o ID é extraído automaticamente.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={savingPastas || loadingPastas || pastas.length === 0}
+            onClick={() => void handleSavePastas()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold shadow-md disabled:opacity-50 active:scale-[0.97] transition"
+          >
+            {savingPastas ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Save className="w-3.5 h-3.5" />
+            )}
+            <span>Salvar Mapa de Pastas</span>
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5 space-y-5">
+          {pastasFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                pastasFeedback.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/60 border-red-500/40 text-red-200'
+              }`}
+            >
+              {pastasFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{pastasFeedback.text}</span>
+            </div>
+          )}
+
+          {loadingPastas ? (
+            <div className="py-10 text-center text-xs text-zinc-400 flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-sax-400" />
+              <span>Carregando pastas do Supabase...</span>
+            </div>
+          ) : pastas.length === 0 ? (
+            <div className="py-8 text-center text-xs text-zinc-400">
+              Nenhuma linha encontrada em <code className="text-zinc-200">acervo_pastas</code>.
+            </div>
+          ) : (
+            groupedPastas.map(({ pack, rows }) => (
+              <div key={pack.slug} className="space-y-2">
+                <h4 className="text-xs font-extrabold text-zinc-200 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-sax-400" />
+                  <span>{pack.name}</span>
+                  <span className="text-[11px] font-normal text-zinc-400">
+                    ({rows.length} combinações)
+                  </span>
+                </h4>
+                <div className="overflow-x-auto rounded-xl border border-zinc-800">
+                  <table className="w-full text-xs text-left min-w-[760px]">
+                    <thead className="bg-studio-950 text-zinc-400">
+                      <tr>
+                        <th className="px-3 py-2 w-[210px]">Pasta</th>
+                        <th className="px-3 py-2">drive_folder_id</th>
+                        <th className="px-3 py-2">drive_folder_url (opcional)</th>
+                        <th className="px-3 py-2 w-[90px] text-center">Status</th>
+                        <th className="px-3 py-2 w-[70px] text-center">Ativa</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/80">
+                      {rows.map((p) => {
+                        const configured =
+                          isDriveFolderIdFilled(p.drive_folder_id) ||
+                          Boolean(p.drive_folder_url?.trim());
+                        return (
+                          <tr key={p.id} className="hover:bg-zinc-900/40">
+                            <td className="px-3 py-2">
+                              <p className="font-bold text-white">{p.label}</p>
+                              <p className="text-[10px] font-mono text-zinc-500">
+                                {p.pack_slug} / {p.tuning_slug}
+                              </p>
+                            </td>
+                            <td className="px-3 py-2">
+                              <input
+                                type="text"
+                                value={p.drive_folder_id}
+                                onChange={(e) =>
+                                  handlePastaFieldChange(
+                                    p.id,
+                                    'drive_folder_id',
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="PREENCHER_ID_DA_PASTA"
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-studio-950 border border-zinc-700 text-white font-mono text-[11px] focus:outline-none focus:border-sax-500"
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={p.drive_folder_url || ''}
+                                  onChange={(e) =>
+                                    handlePastaFieldChange(
+                                      p.id,
+                                      'drive_folder_url',
+                                      e.target.value
+                                    )
+                                  }
+                                  placeholder="Gerado automaticamente pelo ID"
+                                  className="w-full px-2.5 py-1.5 rounded-lg bg-studio-950 border border-zinc-700 text-zinc-200 text-[11px] focus:outline-none focus:border-sax-500"
+                                />
+                                {p.drive_folder_url && (
+                                  <a
+                                    href={p.drive_folder_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Abrir pasta no Drive"
+                                    className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sax-300 shrink-0"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 text-center">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  configured
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                    : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                }`}
+                              >
+                                {configured ? 'OK' : 'Pendente'}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={p.active}
+                                onChange={(e) =>
+                                  handlePastaFieldChange(
+                                    p.id,
+                                    'active',
+                                    e.target.checked
+                                  )
+                                }
+                                className="accent-[#D97706] w-4 h-4 cursor-pointer"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      {/* BLOCO 2: ASSINATURAS (assinaturas_acervo) + LOGS (acervo_drive_sync_logs) */}
+      <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
+        <div className="px-5 py-4 border-b border-zinc-800">
+          <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400">
+            2. Assinaturas (assinaturas_acervo) &amp; Logs de Sincronização
+          </h3>
+          <p className="text-[11px] text-zinc-400 mt-0.5">
+            Conceda assinaturas manuais para testes, filtre por status, encerre/revogue acessos e
+            acompanhe os últimos logs do Google Drive.
+          </p>
+        </div>
+
+        <div className="p-4 sm:p-5 space-y-6">
+          {subFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                subFeedback.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/60 border-red-500/40 text-red-200'
+              }`}
+            >
+              {subFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{subFeedback.text}</span>
+            </div>
+          )}
+
+          {/* Formulário rápido para conceder/testar assinatura manual */}
+          <form
+            onSubmit={handleGrantManual}
+            className="p-4 rounded-2xl bg-studio-950 border border-sax-500/30 space-y-3 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-extrabold text-sax-300 flex items-center gap-1.5">
+                <UserPlus className="w-4 h-4" />
+                <span>Conceder / Testar Assinatura Manual</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setGrantEmail(adminEmail);
+                  if (adminEmail.toLowerCase().endsWith('@gmail.com')) {
+                    setGrantDriveEmail(adminEmail.toLowerCase());
+                  }
+                }}
+                className="text-[11px] font-bold text-sax-400 hover:underline"
+              >
+                Usar meu e-mail Admin
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <label className="space-y-1">
+                <span className="text-zinc-300 font-semibold">E-mail da conta no app</span>
+                <input
+                  type="email"
+                  required
+                  value={grantEmail}
+                  onChange={(e) => setGrantEmail(e.target.value)}
+                  placeholder="usuario@exemplo.com"
+                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-zinc-300 font-semibold">
+                  E-mail Google (Google Drive)
+                </span>
+                <input
+                  type="email"
+                  required
+                  value={grantDriveEmail}
+                  onChange={(e) => setGrantDriveEmail(e.target.value)}
+                  placeholder="conta@gmail.com"
+                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-zinc-300 font-semibold">Plano</span>
+                <select
+                  value={grantPlanSlug}
+                  onChange={(e) => setGrantPlanSlug(e.target.value as AcervoPlanSlug)}
+                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                >
+                  {(plans.length > 0
+                    ? plans
+                    : [
+                        { slug: 'essencial', name: 'Essencial', price_cents: 1990 },
+                        { slug: 'completo', name: 'Completo', price_cents: 2990 },
+                        { slug: 'master', name: 'Master', price_cents: 4490 },
+                      ]
+                  ).map((p) => (
+                    <option key={p.slug} value={p.slug}>
+                      {p.name} ({formatCentsToBRL(p.price_cents)}/mês)
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {grantPlanSlug !== 'master' && (
+                <label className="space-y-1">
+                  <span className="text-zinc-300 font-semibold">Pacote</span>
+                  <select
+                    value={grantPack}
+                    onChange={(e) => setGrantPack(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                  >
+                    {ACERVO_PACKS.map((pk) => (
+                      <option key={pk.slug} value={pk.slug}>
+                        {pk.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {grantPlanSlug === 'essencial' && (
+                <label className="space-y-1">
+                  <span className="text-zinc-300 font-semibold">Afinação</span>
+                  <select
+                    value={grantTuning}
+                    onChange={(e) => setGrantTuning(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                  >
+                    {ACERVO_BASE_TUNINGS.map((tn) => (
+                      <option key={tn.slug} value={tn.slug}>
+                        {tn.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <label className="space-y-1">
+                <span className="text-zinc-300 font-semibold">Validade (dias)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={grantDays}
+                  onChange={(e) => setGrantDays(parseInt(e.target.value, 10) || 30)}
+                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                />
+              </label>
+
+              <label className="space-y-1 sm:col-span-2 lg:col-span-3">
+                <span className="text-zinc-300 font-semibold">Observação (opcional)</span>
+                <input
+                  type="text"
+                  value={grantNotes}
+                  onChange={(e) => setGrantNotes(e.target.value)}
+                  placeholder="Ex: Teste interno Admin ou cortesia especial"
+                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={grantBusy}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+              >
+                {grantBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Crown className="w-3.5 h-3.5" />
+                )}
+                <span>Ativar Assinatura de Teste</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Filtros e listagem de assinaturas */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                'all',
+                'active',
+                'past_due',
+                'pending_payment',
+                'canceled',
+                'expired',
+                'revoked',
+              ].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-2.5 py-1 rounded-lg font-bold border transition ${
+                    statusFilter === st
+                      ? 'bg-[#D97706] text-studio-950 border-sax-400'
+                      : 'bg-studio-950 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
+                  }`}
+                >
+                  {st === 'all' ? 'Todos' : st}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={subQuery}
+                  onChange={(e) => setSubQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void loadSubscriptions(statusFilter, subQuery);
+                  }}
+                  placeholder="Buscar e-mail..."
+                  className="pl-8 pr-2.5 py-1.5 rounded-lg bg-studio-950 border border-zinc-700 text-white text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadSubscriptions(statusFilter, subQuery)}
+                className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-bold border border-zinc-700"
+              >
+                Filtrar
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-zinc-800">
+            <table className="w-full text-xs text-left min-w-[820px]">
+              <thead className="bg-studio-950 text-zinc-400">
+                <tr>
+                  <th className="px-3 py-2.5">Assinante / Drive</th>
+                  <th className="px-3 py-2.5">Plano &amp; Seleção</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5">Sync Drive</th>
+                  <th className="px-3 py-2.5">Validade</th>
+                  <th className="px-3 py-2.5 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800">
+                {loadingSubs ? (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-8 text-center text-zinc-400">
+                      <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
+                      Carregando assinaturas...
+                    </td>
+                  </tr>
+                ) : subscriptions.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-8 text-center text-zinc-500">
+                      Nenhuma assinatura encontrada para este filtro.
+                    </td>
+                  </tr>
+                ) : (
+                  subscriptions.map((sub) => {
+                    const busy = actionSubId === sub.id;
+                    return (
+                      <tr key={sub.id} className="hover:bg-zinc-900/40">
+                        <td className="px-3 py-2.5">
+                          <p className="font-bold text-white">
+                            {sub.user_name || sub.user_email || sub.user_id.slice(0, 8)}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">{sub.user_email}</p>
+                          <p className="text-[11px] font-mono text-sax-300">
+                            Drive: {sub.google_drive_email}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <p className="font-extrabold text-zinc-100">
+                            {sub.plan?.name || sub.selected_pack}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            {getPackLabel(sub.selected_pack)} •{' '}
+                            {getTuningLabel(sub.selected_tuning)}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                              STATUS_BADGE_MAP[sub.status] ||
+                              'bg-zinc-800 text-zinc-300 border-zinc-700'
+                            }`}
+                          >
+                            {sub.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              SYNC_BADGE_MAP[sub.drive_sync_status] ||
+                              'bg-zinc-800 text-zinc-300 border-zinc-700'
+                            }`}
+                          >
+                            {sub.drive_sync_status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-zinc-300 whitespace-nowrap">
+                          {sub.current_period_end
+                            ? new Date(sub.current_period_end).toLocaleDateString('pt-BR')
+                            : '—'}
+                          {sub.status === 'past_due' && sub.grace_until && (
+                            <p className="text-[10px] text-amber-300">
+                              Tolerância até{' '}
+                              {new Date(sub.grace_until).toLocaleDateString('pt-BR')}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {sub.status !== 'expired' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleUpdateSubStatus(sub.id, 'expired')}
+                                className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 text-[11px] font-bold disabled:opacity-50"
+                              >
+                                Marcar expired
+                              </button>
+                            )}
+                            {sub.status !== 'revoked' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleUpdateSubStatus(sub.id, 'revoked')}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-500/40 text-red-200 text-[11px] font-bold disabled:opacity-50"
+                              >
+                                <Ban className="w-3 h-3" />
+                                <span>Revogar</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Logs recentes de sincronização do Drive */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-extrabold text-zinc-200 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-sax-400" />
+              <span>Últimos Logs de Sincronização (acervo_drive_sync_logs)</span>
+            </h4>
+            <div className="overflow-x-auto max-h-[260px] overflow-y-auto rounded-xl border border-zinc-800">
+              <table className="w-full text-xs text-left min-w-[680px]">
+                <thead className="bg-studio-950 text-zinc-400 sticky top-0">
+                  <tr>
+                    <th className="px-3 py-2">Ação</th>
+                    <th className="px-3 py-2">E-mail Google</th>
+                    <th className="px-3 py-2">Pasta ID</th>
+                    <th className="px-3 py-2">Resultado</th>
+                    <th className="px-3 py-2">Detalhes</th>
+                    <th className="px-3 py-2">Data</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/70">
+                  {logs.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-3 py-6 text-center text-zinc-500">
+                        Nenhum log registrado ainda (a sincronização automática com o Google Drive
+                        entra na Etapa 3).
+                      </td>
+                    </tr>
+                  ) : (
+                    logs.map((log) => (
+                      <tr key={log.id} className="hover:bg-zinc-900/40">
+                        <td className="px-3 py-2 font-mono font-bold text-sax-300">
+                          {log.action}
+                        </td>
+                        <td className="px-3 py-2 font-mono">{log.google_drive_email}</td>
+                        <td className="px-3 py-2 font-mono text-zinc-400">
+                          {log.drive_folder_id}
+                        </td>
+                        <td className="px-3 py-2 font-bold">{log.result}</td>
+                        <td className="px-3 py-2 text-zinc-400 truncate max-w-[220px]">
+                          {log.details || '—'}
+                        </td>
+                        <td className="px-3 py-2 text-zinc-400 whitespace-nowrap">
+                          {new Date(log.created_at).toLocaleString('pt-BR')}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* BLOCO 3: CONFIGURAÇÕES DO ACERVO (acervo_config) */}
+      <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
+        <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400 flex items-center gap-1.5">
+              <Sliders className="w-4 h-4" />
+              <span>3. Configurações Dinâmicas do Acervo (acervo_config)</span>
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Ao salvar, o cache em memória do servidor é invalidado imediatamente.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveConfig} className="p-4 sm:p-5 space-y-4 text-xs">
+          {configFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                configFeedback.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/60 border-red-500/40 text-red-200'
+              }`}
+            >
+              {configFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{configFeedback.text}</span>
+            </div>
+          )}
+
+          {loadingConfig ? (
+            <div className="py-6 text-center text-zinc-400">
+              <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
+              Carregando configurações...
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-6">
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-white">
+                  <input
+                    type="checkbox"
+                    checked={configForm.enabled}
+                    onChange={(e) =>
+                      setConfigForm((prev) => ({ ...prev, enabled: e.target.checked }))
+                    }
+                    className="accent-[#D97706] w-4 h-4"
+                  />
+                  <span>Habilitar Área do Acervo (enabled)</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-white">
+                  <input
+                    type="checkbox"
+                    checked={configForm.pix_30d_enabled}
+                    onChange={(e) =>
+                      setConfigForm((prev) => ({
+                        ...prev,
+                        pix_30d_enabled: e.target.checked,
+                      }))
+                    }
+                    className="accent-[#D97706] w-4 h-4"
+                  />
+                  <span>Permitir Pix 30 dias avulso (pix_30d_enabled)</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="space-y-1">
+                  <span className="text-zinc-300 font-semibold">
+                    Tolerância de atraso (grace_days)
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={configForm.grace_days}
+                    onChange={(e) =>
+                      setConfigForm((prev) => ({
+                        ...prev,
+                        grace_days: parseInt(e.target.value, 10) || 0,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-studio-950 border border-zinc-700 text-white"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-zinc-300 font-semibold">
+                    Cooldown troca de e-mail (dias)
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={configForm.email_change_cooldown_days}
+                    onChange={(e) =>
+                      setConfigForm((prev) => ({
+                        ...prev,
+                        email_change_cooldown_days: parseInt(e.target.value, 10) || 0,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-studio-950 border border-zinc-700 text-white"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-zinc-300 font-semibold">
+                    Cooldown troca pacote/afinação (dias)
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={configForm.selection_change_cooldown_days}
+                    onChange={(e) =>
+                      setConfigForm((prev) => ({
+                        ...prev,
+                        selection_change_cooldown_days: parseInt(e.target.value, 10) || 0,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-studio-950 border border-zinc-700 text-white"
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="text-zinc-300 font-semibold flex items-center gap-1.5">
+                  <PlayCircle className="w-3.5 h-3.5 text-red-400" />
+                  <span>Vídeo YouTube da vitrine (showcase_youtube_url)</span>
+                  {configForm.showcase_youtube_url.trim() && (
+                    <span
+                      className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        showcaseVideoId
+                          ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                          : 'bg-red-500/15 border-red-500/35 text-red-300'
+                      }`}
+                    >
+                      {showcaseVideoId ? `ID válido: ${showcaseVideoId}` : 'Link inválido'}
+                    </span>
+                  )}
+                </span>
+                <input
+                  type="text"
+                  value={configForm.showcase_youtube_url}
+                  onChange={(e) =>
+                    setConfigForm((prev) => ({
+                      ...prev,
+                      showcase_youtube_url: e.target.value,
+                    }))
+                  }
+                  placeholder="https://www.youtube.com/watch?v=... (opcional)"
+                  className="w-full px-3 py-2 rounded-xl bg-studio-950 border border-zinc-700 text-white font-mono"
+                />
+              </label>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingConfig}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 font-extrabold shadow-md disabled:opacity-50 active:scale-[0.97] transition"
+                >
+                  {savingConfig ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>Salvar Configurações do Acervo</span>
+                </button>
+              </div>
+            </>
+          )}
+        </form>
+      </section>
+    </div>
+  );
+}

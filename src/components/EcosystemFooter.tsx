@@ -92,6 +92,15 @@ export default function EcosystemFooter({ supportLinks }: EcosystemFooterProps) 
                 </li>
                 <li>
                   <Link
+                    href="/acervo"
+                    className="inline-flex items-center gap-2 text-zinc-300 hover:text-sax-300 transition"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-sax-400 shrink-0" />
+                    <span>Acervo de Partituras</span>
+                  </Link>
+                </li>
+                <li>
+                  <Link
                     href="/planos"
                     className="inline-flex items-center gap-2 text-zinc-300 hover:text-sax-300 transition"
                   >

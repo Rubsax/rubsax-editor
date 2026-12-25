@@ -16,6 +16,7 @@ export default function ContaPage() {
     user,
     isDev,
     activeSubscription: activeSub,
+    activeAcervoSubscription: activeAcervoSub,
     activeSingleUnlocks: activeUnlocks,
     freePassStatus,
     settings: appSettings,
@@ -139,6 +140,7 @@ export default function ContaPage() {
               user={user}
               isDev={isDev}
               activeSubscription={activeSub}
+              activeAcervoSubscription={activeAcervoSub}
               activeSingleUnlocks={activeUnlocks}
               freePassSettings={appSettings.free_pass}
               freePassStatus={freePassStatus}

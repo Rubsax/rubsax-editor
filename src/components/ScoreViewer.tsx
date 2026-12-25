@@ -456,8 +456,8 @@ export default function ScoreViewer({
       ref={viewerRootRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 bg-[#0b0f19] flex flex-col w-full h-full'
-          : 'flex flex-col h-full w-full relative'
+          ? 'fixed inset-0 z-50 bg-[#0b0f19] flex flex-col w-full h-full overscroll-y-none'
+          : 'flex flex-col h-full w-full relative overscroll-y-none'
       }
     >
       {/* OVERLAY CENTRALIZADO NA ÁREA DA PARTITURA */}
@@ -465,7 +465,7 @@ export default function ScoreViewer({
         <div
           className={`${
             isFullscreen ? 'fixed' : 'absolute'
-          } inset-0 z-40 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-fadeIn`}
+          } inset-0 z-40 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-fadeIn overscroll-y-none touch-none`}
         >
           <div className="w-full max-w-md p-6 sm:p-8 rounded-2xl bg-studio-900 border-2 border-sax-500/60 shadow-2xl flex flex-col items-center text-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-sax-500/15 border border-sax-500/40 flex items-center justify-center">
@@ -762,7 +762,7 @@ export default function ScoreViewer({
       <div
         ref={scrollContainerRef}
         onScroll={handleScrollTrackPage}
-        className={`flex-1 overflow-auto p-2 sm:p-5 flex flex-col items-center ${
+        className={`flex-1 overflow-auto overscroll-y-contain p-2 sm:p-5 flex flex-col items-center ${
           isFullscreen ? 'bg-[#0b0f19]' : 'bg-studio-950/90'
         }`}
       >

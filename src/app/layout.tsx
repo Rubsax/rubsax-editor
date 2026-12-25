@@ -86,6 +86,7 @@ export default async function RootLayout({
     isDev: false,
     accessLevel: 'preview',
     activeSubscription: null,
+    activeAcervoSubscription: null,
     activeSingleUnlocks: [],
     freePassStatus: null,
     settings: DEFAULT_APP_SETTINGS,
@@ -101,6 +102,7 @@ export default async function RootLayout({
       isDev,
       accessLevel: snapshot.access.level,
       activeSubscription: snapshot.activeSubscription,
+      activeAcervoSubscription: snapshot.activeAcervoSubscription,
       activeSingleUnlocks: snapshot.activeSingleUnlocks,
       freePassStatus: snapshot.freePassStatus,
       settings: {
@@ -123,6 +125,7 @@ export default async function RootLayout({
           unlock_hours: snapshot.settings.free_pass.unlock_hours,
           pdf_watermark_enabled: snapshot.settings.free_pass.pdf_watermark_enabled,
         },
+        acervo_config: snapshot.settings.acervo_config,
       },
     };
   } catch {

@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import type { AccessLevel, FreePassStatus } from '@/lib/access';
+import type { ActiveAcervoSummary } from '@/lib/acervo';
 import { DEFAULT_APP_SETTINGS, type AppSettings } from '@/lib/settings';
 import type { SingleUnlockRow, SubscriptionRow } from '@/lib/supabase/admin';
 import type { ClientAuthUser } from '@/lib/supabase/client';
@@ -11,6 +12,7 @@ export interface InitialAuthPayload {
   isDev: boolean;
   accessLevel: AccessLevel;
   activeSubscription: SubscriptionRow | null;
+  activeAcervoSubscription: ActiveAcervoSummary | null;
   activeSingleUnlocks: SingleUnlockRow[];
   freePassStatus: FreePassStatus | null;
   settings: AppSettings;
@@ -36,6 +38,7 @@ function mergeSafeSettings(prev: AppSettings, incoming?: Partial<AppSettings> | 
     support_links: incoming.support_links || prev.support_links,
     tutorial: { ...prev.tutorial, ...(incoming.tutorial || {}) },
     free_pass: { ...prev.free_pass, ...(incoming.free_pass || {}) },
+    acervo_config: { ...prev.acervo_config, ...(incoming.acervo_config || {}) },
   };
 }
 
@@ -52,6 +55,8 @@ export function AuthProvider({
   const [activeSubscription, setActiveSubscription] = useState<SubscriptionRow | null>(
     initialAuth.activeSubscription
   );
+  const [activeAcervoSubscription, setActiveAcervoSubscription] =
+    useState<ActiveAcervoSummary | null>(initialAuth.activeAcervoSubscription);
   const [activeSingleUnlocks, setActiveSingleUnlocks] = useState<SingleUnlockRow[]>(
     initialAuth.activeSingleUnlocks
   );
@@ -75,6 +80,8 @@ export function AuthProvider({
       const nextIsDev = Boolean(data.isDev);
       const nextAccessLevel: AccessLevel = data.access?.level || 'preview';
       const nextSub: SubscriptionRow | null = data.activeSubscription || null;
+      const nextAcervoSub: ActiveAcervoSummary | null =
+        data.activeAcervoSubscription || null;
       const nextUnlocks: SingleUnlockRow[] = data.activeSingleUnlocks || [];
       const nextFreePass: FreePassStatus | null = data.freePassStatus || null;
 
@@ -82,6 +89,7 @@ export function AuthProvider({
       setIsDev(nextIsDev);
       setAccessLevel(nextAccessLevel);
       setActiveSubscription(nextSub);
+      setActiveAcervoSubscription(nextAcervoSub);
       setActiveSingleUnlocks(nextUnlocks);
       setFreePassStatus(nextFreePass);
 
@@ -94,6 +102,7 @@ export function AuthProvider({
         isDev: nextIsDev,
         accessLevel: nextAccessLevel,
         activeSubscription: nextSub,
+        activeAcervoSubscription: nextAcervoSub,
         activeSingleUnlocks: nextUnlocks,
         freePassStatus: nextFreePass,
         settings: nextSettings,
@@ -114,6 +123,7 @@ export function AuthProvider({
     setIsDev(false);
     setAccessLevel('preview');
     setActiveSubscription(null);
+    setActiveAcervoSubscription(null);
     setActiveSingleUnlocks([]);
     setFreePassStatus(null);
   }, []);
@@ -125,6 +135,7 @@ export function AuthProvider({
         isDev,
         accessLevel,
         activeSubscription,
+        activeAcervoSubscription,
         activeSingleUnlocks,
         freePassStatus,
         settings,
@@ -147,6 +158,7 @@ export function useAuth(): AuthContextValue {
       isDev: false,
       accessLevel: 'preview',
       activeSubscription: null,
+      activeAcervoSubscription: null,
       activeSingleUnlocks: [],
       freePassStatus: null,
       settings: DEFAULT_APP_SETTINGS,

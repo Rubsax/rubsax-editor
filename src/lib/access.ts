@@ -1,3 +1,9 @@
+import {
+  type AcervoPlanSlug,
+  type ActiveAcervoSummary,
+  type AssinaturaAcervoWithPlan,
+  deriveActiveAcervoSummary,
+} from './acervo';
 import { AppSettings, getAppSettings } from './settings';
 import {
   AuthUser,
@@ -21,6 +27,8 @@ export interface AccessCheckResult {
   level: AccessLevel;
   isDev: boolean;
   reason: string;
+  isAcervoPro?: boolean;
+  acervoPlanSlug?: AcervoPlanSlug;
   planType?: SubscriptionPlanType;
   subscriptionEndsAt?: string | null;
   singleUnlockExpiresAt?: string | null;
@@ -54,8 +62,60 @@ export interface UserAccessSnapshot {
   access: AccessCheckResult;
   settings: AppSettings;
   activeSubscription: SubscriptionRow | null;
+  activeAcervoSubscription: ActiveAcervoSummary | null;
   activeSingleUnlocks: SingleUnlockRow[];
   freePassStatus: FreePassStatus;
+}
+
+export async function getUserActiveAcervoSubscription(
+  userId: string
+): Promise<ActiveAcervoSummary | null> {
+  if (!isSupabaseConfigured() || !userId) return null;
+  try {
+    const res = await supabaseAdminFetch(
+      `/rest/v1/assinaturas_acervo?select=*,plan:acervo_planos(id,slug,name,price_cents,includes_transposer_pro,sort_order)&user_id=eq.${encodeURIComponent(
+        userId
+      )}&status=in.(active,past_due)&order=updated_at.desc&limit=10`,
+      { method: 'GET' }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as AssinaturaAcervoWithPlan[];
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+
+    const nowMs = Date.now();
+    const candidates = rows
+      .map((row) => ({
+        row,
+        summary: deriveActiveAcervoSummary(row, nowMs),
+      }))
+      .filter(
+        (item): item is { row: AssinaturaAcervoWithPlan; summary: ActiveAcervoSummary } =>
+          Boolean(item.summary)
+      );
+
+    if (candidates.length === 0) return null;
+
+    candidates.sort((a, b) => {
+      // Prioriza active sobre past_due e maior sort_order do plano
+      if (a.summary.status !== b.summary.status) {
+        return a.summary.status === 'active' ? -1 : 1;
+      }
+      const orderA = a.row.plan?.sort_order ?? 0;
+      const orderB = b.row.plan?.sort_order ?? 0;
+      if (orderA !== orderB) return orderB - orderA;
+      const endA = a.summary.effectiveEndsAt
+        ? new Date(a.summary.effectiveEndsAt).getTime()
+        : 0;
+      const endB = b.summary.effectiveEndsAt
+        ? new Date(b.summary.effectiveEndsAt).getTime()
+        : 0;
+      return endB - endA;
+    });
+
+    return candidates[0].summary;
+  } catch {
+    return null;
+  }
 }
 
 export async function getUserActiveSubscription(
@@ -148,19 +208,27 @@ export async function resolveUserAccessSnapshot(
   const isUserDev = Boolean(user && isAdminEmail(user.email));
   const shouldFetchUserData = Boolean(user?.id && isSupabaseConfigured());
 
-  const [settings, activeSubscription, activeSingleUnlocks, freeUnlocks] =
-    await Promise.all([
-      getAppSettings(),
-      shouldFetchUserData
-        ? getUserActiveSubscription(user!.id)
-        : Promise.resolve(null),
-      shouldFetchUserData
-        ? getUserActiveSingleUnlocks(user!.id)
-        : Promise.resolve([] as SingleUnlockRow[]),
-      shouldFetchUserData
-        ? getUserFreeUnlocks(user!.id)
-        : Promise.resolve([] as FreeUnlockRow[]),
-    ]);
+  const [
+    settings,
+    activeSubscription,
+    activeAcervoSubscription,
+    activeSingleUnlocks,
+    freeUnlocks,
+  ] = await Promise.all([
+    getAppSettings(),
+    shouldFetchUserData
+      ? getUserActiveSubscription(user!.id)
+      : Promise.resolve(null),
+    shouldFetchUserData
+      ? getUserActiveAcervoSubscription(user!.id)
+      : Promise.resolve(null),
+    shouldFetchUserData
+      ? getUserActiveSingleUnlocks(user!.id)
+      : Promise.resolve([] as SingleUnlockRow[]),
+    shouldFetchUserData
+      ? getUserFreeUnlocks(user!.id)
+      : Promise.resolve([] as FreeUnlockRow[]),
+  ]);
 
   const nowMs = Date.now();
   const matchingSingleUnlock = fileHash
@@ -200,6 +268,15 @@ export async function resolveUserAccessSnapshot(
       level: 'subscription',
       isDev: false,
       reason: 'Acesso completo liberado (Paywall desativado nas configurações)',
+    };
+  } else if (activeAcervoSubscription) {
+    access = {
+      level: 'subscription',
+      isDev: false,
+      isAcervoPro: true,
+      acervoPlanSlug: activeAcervoSubscription.planSlug,
+      reason: `Assinatura Acervo Rubsax (${activeAcervoSubscription.planName}) — Transposer PRO Liberado`,
+      subscriptionEndsAt: activeAcervoSubscription.effectiveEndsAt,
     };
   } else if (activeSubscription) {
     access = {
@@ -261,6 +338,7 @@ export async function resolveUserAccessSnapshot(
     access,
     settings,
     activeSubscription,
+    activeAcervoSubscription,
     activeSingleUnlocks,
     freePassStatus: {
       enabled: settings.free_pass.enabled,

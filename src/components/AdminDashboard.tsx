@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import AdminCharts, { DailySeriesPoint, TxStatusCounts } from '@/components/AdminCharts';
+import AdminAcervoTab from '@/components/AdminAcervoTab';
 import SmartBackButton from '@/components/SmartBackButton';
 import type { AppSettings } from '@/lib/settings';
 import { DEFAULT_APP_SETTINGS } from '@/lib/settings';
@@ -13,6 +14,7 @@ import {
   CheckCircle2,
   Crown,
   Download,
+  FolderOpen,
   Loader2,
   PlayCircle,
   RefreshCw,
@@ -26,7 +28,7 @@ import {
   Ban,
 } from 'lucide-react';
 
-type AdminTab = 'overview' | 'settings' | 'users' | 'system';
+type AdminTab = 'overview' | 'settings' | 'users' | 'acervo' | 'system';
 type OverviewPeriod = '7' | '30' | '90' | 'all';
 type TxStatusFilter = 'all' | 'approved' | 'pending' | 'expired' | 'rejected';
 
@@ -480,13 +482,14 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
           </div>
         )}
 
-        {/* 4 Abas */}
+        {/* 5 Abas */}
         <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
           {(
             [
               { id: 'overview', label: 'Visão Geral (Métricas)', icon: BarChart3 },
               { id: 'settings', label: 'Configurações Dinâmicas', icon: Sliders },
               { id: 'users', label: 'Usuários & Cortesias VIP', icon: Users },
+              { id: 'acervo', label: 'Assinantes Acervo', icon: FolderOpen },
               { id: 'system', label: 'Sistema & Saúde', icon: Server },
             ] as const
           ).map((item) => {
@@ -1556,7 +1559,10 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
           </div>
         )}
 
-        {/* ABA 4: SISTEMA & SAÚDE */}
+        {/* ABA 4: ASSINANTES ACERVO */}
+        {tab === 'acervo' && <AdminAcervoTab adminEmail={adminEmail} />}
+
+        {/* ABA 5: SISTEMA & SAÚDE */}
         {tab === 'system' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="p-5 rounded-2xl bg-studio-900 border border-zinc-800 space-y-3">

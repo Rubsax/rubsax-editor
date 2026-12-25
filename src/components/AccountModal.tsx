@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import type { FreePassStatus } from '@/lib/access';
+import type { ActiveAcervoSummary } from '@/lib/acervo';
 import { DEFAULT_APP_SETTINGS, type FreePassSettings } from '@/lib/settings';
 import type { SingleUnlockRow, SubscriptionRow } from '@/lib/supabase/admin';
 import type { ClientAuthUser } from '@/lib/supabase/client';
@@ -31,6 +33,7 @@ interface AccountModalProps {
   user: ClientAuthUser | null;
   isDev: boolean;
   activeSubscription: SubscriptionRow | null;
+  activeAcervoSubscription?: ActiveAcervoSummary | null;
   activeSingleUnlocks: SingleUnlockRow[];
   freePassSettings?: FreePassSettings;
   freePassStatus?: FreePassStatus | null;
@@ -61,6 +64,7 @@ export function AccountPanelContent({
   user,
   isDev,
   activeSubscription,
+  activeAcervoSubscription = null,
   activeSingleUnlocks,
   freePassSettings,
   freePassStatus,
@@ -256,6 +260,37 @@ export function AccountPanelContent({
             <Crown className="w-4 h-4 text-sax-400" />
             <span>Modo Dev (Acesso Irrestrito do Proprietário)</span>
           </div>
+        ) : activeAcervoSubscription ? (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-emerald-400 font-extrabold">
+                <Crown className="w-4 h-4" />
+                <span>
+                  Assinante Acervo Rubsax ({activeAcervoSubscription.planName}) — Transposer PRO Liberado
+                </span>
+              </div>
+              {activeAcervoSubscription.effectiveEndsAt && (
+                <p className="text-xs text-zinc-400">
+                  {activeAcervoSubscription.status === 'past_due'
+                    ? 'Em período de tolerância até: '
+                    : 'Acesso liberado até: '}
+                  <strong className="text-zinc-200">
+                    {new Date(activeAcervoSubscription.effectiveEndsAt).toLocaleDateString('pt-BR')}
+                  </strong>
+                </p>
+              )}
+              <p className="text-xs text-zinc-400">
+                Seu plano do Acervo libera automaticamente todos os recursos PRO do Rubsax Transposer.
+              </p>
+            </div>
+            <Link
+              href="/acervo"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sax-500/20 hover:bg-sax-500/30 border border-sax-500/40 text-sax-300 text-xs font-extrabold transition"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>Gerenciar Meu Acervo</span>
+            </Link>
+          </div>
         ) : activeSubscription ? (
           <div className="space-y-3">
             <div className="space-y-1">
@@ -373,7 +408,7 @@ export function AccountPanelContent({
       )}
 
       {/* Modo Gratuito (Passe por Conta) */}
-      {!isDev && !activeSubscription && effectiveFreePass.enabled && (
+      {!isDev && !activeSubscription && !activeAcervoSubscription && effectiveFreePass.enabled && (
         <div className="p-4 rounded-2xl bg-studio-950 border border-emerald-500/35 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
@@ -579,6 +614,7 @@ export default function AccountModal(props: AccountModalProps) {
             user={props.user}
             isDev={props.isDev}
             activeSubscription={props.activeSubscription}
+            activeAcervoSubscription={props.activeAcervoSubscription}
             activeSingleUnlocks={props.activeSingleUnlocks}
             freePassSettings={props.freePassSettings}
             freePassStatus={props.freePassStatus}

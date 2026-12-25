@@ -32,6 +32,7 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
     user,
     isDev,
     activeSubscription,
+    activeAcervoSubscription,
     freePassStatus,
     settings: authSettings,
     refreshAuth,
@@ -46,7 +47,7 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
   const pricing = settings.pricing;
   const freePass = settings.free_pass;
   const paywall = settings.paywall;
-  const isMonthlyPro = Boolean(isDev || activeSubscription);
+  const isMonthlyPro = Boolean(isDev || activeSubscription || activeAcervoSubscription);
 
   const handleOpenMonthlyCheckout = () => {
     setPendingPlanIntent(pricing.monthly_pix_enabled ? 'monthly_pix' : 'monthly_card');
@@ -85,6 +86,8 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
                 ? 'Visitante (sem login)'
                 : isDev
                 ? `Modo Dev ativo (${user.email})`
+                : activeAcervoSubscription
+                ? `Acervo ${activeAcervoSubscription.planName} + Transposer PRO ativo (${user.email})`
                 : activeSubscription
                 ? `Assinatura Mensal PRO ativa (${user.email})`
                 : `Conta gratuita conectada (${user.email})`}

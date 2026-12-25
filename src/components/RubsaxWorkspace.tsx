@@ -28,6 +28,7 @@ import {
   signOutUser,
 } from '@/lib/supabase/client';
 import type { AccessLevel, FreePassStatus } from '@/lib/access';
+import type { ActiveAcervoSummary } from '@/lib/acervo';
 import ScoreViewer, { CanvasThemeMode, ScoreLoadingReason } from './ScoreViewer';
 import EcosystemFooter from './EcosystemFooter';
 import AuthModal from './AuthModal';
@@ -140,6 +141,7 @@ export default function RubsaxWorkspace() {
     isDev: ctxIsDev,
     accessLevel: ctxAccessLevel,
     activeSubscription: ctxActiveSubscription,
+    activeAcervoSubscription: ctxActiveAcervoSubscription,
     activeSingleUnlocks: ctxActiveSingleUnlocks,
     freePassStatus: ctxFreePassStatus,
     settings: ctxAppSettings,
@@ -159,6 +161,8 @@ export default function RubsaxWorkspace() {
   const [activeSubscription, setActiveSubscription] = useState<SubscriptionRow | null>(
     ctxActiveSubscription
   );
+  const [activeAcervoSubscription, setActiveAcervoSubscription] =
+    useState<ActiveAcervoSummary | null>(ctxActiveAcervoSubscription);
   const [activeSingleUnlocks, setActiveSingleUnlocks] = useState<SingleUnlockRow[]>(
     ctxActiveSingleUnlocks
   );
@@ -326,6 +330,7 @@ export default function RubsaxWorkspace() {
         accessLevelRef.current = nextLevel;
         setAccessLevel(nextLevel);
         setActiveSubscription(payload.activeSubscription);
+        setActiveAcervoSubscription(payload.activeAcervoSubscription);
         setActiveSingleUnlocks(payload.activeSingleUnlocks);
         setFreePassStatus(payload.freePassStatus);
         setAppSettings(payload.settings);
@@ -766,6 +771,7 @@ export default function RubsaxWorkspace() {
     accessLevelRef.current = 'preview';
     setAccessLevel('preview');
     setActiveSubscription(null);
+    setActiveAcervoSubscription(null);
     setActiveSingleUnlocks([]);
     setFreePassStatus(null);
     setFreePassError(null);
@@ -2024,8 +2030,38 @@ export default function RubsaxWorkspace() {
     );
   };
 
+  // Proteção leve contra fechar/recarregar a aba acidentalmente durante upload ou render do MuseScore
+  useEffect(() => {
+    const isBusyOperation =
+      isLoadingFile ||
+      isLoadingDemo ||
+      isSvgLoading ||
+      isTransformComputing ||
+      isExportingPdf ||
+      Boolean(openingRecentHash);
+
+    if (!isBusyOperation) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [
+    isLoadingFile,
+    isLoadingDemo,
+    isSvgLoading,
+    isTransformComputing,
+    isExportingPdf,
+    openingRecentHash,
+  ]);
+
   return (
-    <div className="min-h-screen flex flex-col bg-studio-950 text-zinc-100 selection:bg-sax-500 selection:text-studio-950">
+    <div className="min-h-screen flex flex-col bg-studio-950 text-zinc-100 selection:bg-sax-500 selection:text-studio-950 overscroll-y-none">
       {/* Input oculto global de Upload */}
       <input
         ref={fileInputRef}
@@ -2144,6 +2180,14 @@ export default function RubsaxWorkspace() {
                 <span>Tutorial</span>
               </button>
             )}
+
+            <Link
+              href="/acervo"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700 hover:border-sax-500/50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-sax-400" />
+              <span>Acervo</span>
+            </Link>
 
             <Link
               href="/planos"
@@ -2289,6 +2333,14 @@ export default function RubsaxWorkspace() {
                         )}
                       </button>
                       <Link
+                        href="/acervo"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="w-full px-3.5 py-2 hover:bg-zinc-800 text-zinc-200 font-semibold flex items-center gap-2"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 text-sax-400" />
+                        <span>Meu Acervo</span>
+                      </Link>
+                      <Link
                         href="/conta"
                         onClick={() => setUserMenuOpen(false)}
                         className="w-full px-3.5 py-2 hover:bg-zinc-800 text-zinc-300 font-medium flex items-center gap-2"
@@ -2424,6 +2476,7 @@ export default function RubsaxWorkspace() {
       {authUser &&
         !isDev &&
         !activeSubscription &&
+        !activeAcervoSubscription &&
         freePassStatus?.state === 'cooldown' &&
         freePassStatus.cooldownUntil && (
           <div className="bg-amber-950/35 border-b border-amber-500/30 px-4 py-2 text-xs flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
@@ -4728,9 +4781,9 @@ export default function RubsaxWorkspace() {
           </aside>
 
           {/* ÁREA PRINCIPAL DE VISUALIZAÇÃO DA PARTITURA (Motor Vetorial MuseScore SVG) */}
-          <main className="flex-1 flex flex-col order-1 lg:order-2 min-h-[54vh] lg:h-[calc(100vh-68px)] overflow-hidden">
+          <main className="flex-1 flex flex-col order-1 lg:order-2 min-h-[54vh] lg:h-[calc(100vh-68px)] overflow-hidden overscroll-y-none">
             {isLoadingFile ? (
-              <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-zinc-400">
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-zinc-400 overscroll-y-none touch-none">
                 <Loader2 className="w-8 h-8 text-sax-400 animate-spin" />
                 <p className="text-sm font-semibold text-zinc-200">
                   Processando pacote .mscz e diagramação original...
@@ -4945,6 +4998,14 @@ export default function RubsaxWorkspace() {
                 )}
               </button>
               <Link
+                href="/acervo"
+                onClick={() => setUserMenuOpen(false)}
+                className="w-full px-3.5 py-3 rounded-xl hover:bg-zinc-800 text-zinc-100 font-bold flex items-center gap-2.5 active:scale-[0.98] active:brightness-90 transition-all duration-75 touch-manipulation"
+              >
+                <FolderOpen className="w-4 h-4 text-sax-400" />
+                <span>Meu Acervo</span>
+              </Link>
+              <Link
                 href="/conta"
                 onClick={() => setUserMenuOpen(false)}
                 className="w-full px-3.5 py-3 rounded-xl hover:bg-zinc-800 text-zinc-200 font-semibold flex items-center gap-2.5 active:scale-[0.98] active:brightness-90 transition-all duration-75 touch-manipulation"
@@ -5031,6 +5092,7 @@ export default function RubsaxWorkspace() {
         user={authUser}
         isDev={isDev}
         activeSubscription={activeSubscription}
+        activeAcervoSubscription={activeAcervoSubscription}
         activeSingleUnlocks={activeSingleUnlocks}
         freePassSettings={appSettings.free_pass}
         freePassStatus={freePassStatus}
@@ -5057,6 +5119,7 @@ export default function RubsaxWorkspace() {
           accessLevelRef.current = 'preview';
           setAccessLevel('preview');
           setActiveSubscription(null);
+          setActiveAcervoSubscription(null);
           setActiveSingleUnlocks([]);
           setFreePassStatus(null);
           setFreePassError(null);
@@ -5084,7 +5147,7 @@ export default function RubsaxWorkspace() {
 
       {/* OVERLAY CENTRALIZADO E GRANDE: GERANDO PDF */}
       {isExportingPdf && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn overscroll-y-none touch-none">
           <div className="w-full max-w-md p-6 sm:p-8 rounded-2xl bg-studio-900 border-2 border-sax-500/60 shadow-2xl flex flex-col items-center text-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-sax-500/15 border border-sax-500/40 flex items-center justify-center">
               <Loader2 className="w-10 h-10 text-sax-400 animate-spin" />
