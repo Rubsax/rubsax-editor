@@ -25,8 +25,8 @@ import {
 import { getAppSettings } from './settings';
 import { isSupabaseConfigured, supabaseAdminFetch } from './supabase/admin';
 
-export const ACERVO_CARD_EXT_PREFIX = 'acervo_card:';
-export const ACERVO_PIX_EXT_PREFIX = 'acervo_pix:';
+export const ACERVO_CARD_EXT_PREFIX = 'acervo_card_';
+export const ACERVO_PIX_EXT_PREFIX = 'acervo_pix_';
 export const MASTER_PASTA_SETTING_KEY = 'acervo_master_pasta';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,16 +54,26 @@ export function buildAcervoPixExternalRef(assinaturaId: string): string {
   return `${ACERVO_PIX_EXT_PREFIX}${assinaturaId}`;
 }
 
+export function isAcervoCardExternalRef(rawRef: string | null | undefined): boolean {
+  const trimmed = (rawRef || '').trim();
+  return trimmed.startsWith('acervo_card_') || trimmed.startsWith('acervo_card:');
+}
+
+export function isAcervoPixExternalRef(rawRef: string | null | undefined): boolean {
+  const trimmed = (rawRef || '').trim();
+  return trimmed.startsWith('acervo_pix_') || trimmed.startsWith('acervo_pix:');
+}
+
 export function parseAcervoExternalRef(
   rawRef: string | null | undefined
 ): { kind: 'card' | 'pix'; assinaturaId: string } | null {
   const trimmed = (rawRef || '').trim();
-  if (trimmed.startsWith(ACERVO_CARD_EXT_PREFIX)) {
-    const id = trimmed.slice(ACERVO_CARD_EXT_PREFIX.length).trim();
+  if (trimmed.startsWith('acervo_card_') || trimmed.startsWith('acervo_card:')) {
+    const id = trimmed.slice('acervo_card_'.length).trim();
     if (UUID_REGEX.test(id)) return { kind: 'card', assinaturaId: id };
   }
-  if (trimmed.startsWith(ACERVO_PIX_EXT_PREFIX)) {
-    const id = trimmed.slice(ACERVO_PIX_EXT_PREFIX.length).trim();
+  if (trimmed.startsWith('acervo_pix_') || trimmed.startsWith('acervo_pix:')) {
+    const id = trimmed.slice('acervo_pix_'.length).trim();
     if (UUID_REGEX.test(id)) return { kind: 'pix', assinaturaId: id };
   }
   return null;

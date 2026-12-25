@@ -1,10 +1,10 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  ACERVO_CARD_EXT_PREFIX,
-  ACERVO_PIX_EXT_PREFIX,
   findAcervoSubscriptionByOrderId,
   hasAcervoSubscriptionByPreapprovalId,
+  isAcervoCardExternalRef,
+  isAcervoPixExternalRef,
   reconcileAcervoPixOrder,
   reconcileAcervoPreapproval,
 } from '@/lib/acervo-server';
@@ -65,11 +65,11 @@ export async function POST(req: NextRequest) {
     if (eventType === 'order' || eventType === 'orders' || action.startsWith('order.')) {
       const order = await getOrderById(dataId);
       const extRef = (order.external_reference || '').trim();
-      const acervoSubByOrder = extRef.startsWith(ACERVO_PIX_EXT_PREFIX)
+      const acervoSubByOrder = isAcervoPixExternalRef(extRef)
         ? null
         : await findAcervoSubscriptionByOrderId(String(order.id));
 
-      if (extRef.startsWith(ACERVO_PIX_EXT_PREFIX) || acervoSubByOrder) {
+      if (isAcervoPixExternalRef(extRef) || acervoSubByOrder) {
         const acervoRes = await reconcileAcervoPixOrder(order, {
           payloadHash,
           knownSub: acervoSubByOrder,
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
       const preapproval = await getPreapprovalById(dataId);
       const extRef = (preapproval.external_reference || '').trim();
       const isAcervoPreapproval =
-        extRef.startsWith(ACERVO_CARD_EXT_PREFIX) ||
+        isAcervoCardExternalRef(extRef) ||
         (await hasAcervoSubscriptionByPreapprovalId(String(preapproval.id)));
 
       if (isAcervoPreapproval) {
@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
         const preapproval = await getPreapprovalById(authPayment.preapproval_id);
         const extRef = (preapproval.external_reference || '').trim();
         const isAcervoPreapproval =
-          extRef.startsWith(ACERVO_CARD_EXT_PREFIX) ||
+          isAcervoCardExternalRef(extRef) ||
           (await hasAcervoSubscriptionByPreapprovalId(String(preapproval.id)));
 
         if (isAcervoPreapproval) {

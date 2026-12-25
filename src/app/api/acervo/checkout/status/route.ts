@@ -4,7 +4,7 @@ import {
   isAcervoSubscriptionEntitled,
 } from '@/lib/acervo';
 import {
-  buildAcervoCardExternalRef,
+  parseAcervoExternalRef,
   reconcileAcervoPixOrder,
   reconcileAcervoPreapproval,
 } from '@/lib/acervo-server';
@@ -83,8 +83,7 @@ export async function GET(req: NextRequest) {
             const pre = await getPreapprovalById(targetPreapprovalId);
             if (
               !sub.mp_preapproval_id &&
-              (pre.external_reference || '').trim() ===
-                buildAcervoCardExternalRef(sub.id)
+              parseAcervoExternalRef(pre.external_reference)?.assinaturaId === sub.id
             ) {
               await supabaseAdminFetch(
                 `/rest/v1/assinaturas_acervo?id=eq.${encodeURIComponent(sub.id)}`,
