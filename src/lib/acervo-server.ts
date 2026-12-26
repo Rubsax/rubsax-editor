@@ -9,6 +9,7 @@ import {
   type AuthorizedAcervoFolder,
   DEFAULT_ACERVO_PLANS_FALLBACK,
   extractDriveFolderId,
+  getAnnualPriceCents,
   getBillingCycleFromNotes,
   isAcervoSubscriptionEntitled,
   isDriveFolderIdFilled,
@@ -17,6 +18,7 @@ import {
   resolveAuthorizedFolders,
 } from './acervo';
 import {
+  sendAcervoAdminSaleAlertEmail,
   sendAcervoPastDueEmail,
   sendAcervoWelcomeOrRenewalEmail,
 } from './acervo-emails';
@@ -695,26 +697,29 @@ export async function activateOrRenewAcervoSubscription(params: {
   }
 
   const targetEndIso = new Date(targetEndMs).toISOString();
+  const isInitialActivation = !params.isRenewal && sub.status === 'pending_payment';
+  const patchUrl = isInitialActivation
+    ? `/rest/v1/assinaturas_acervo?id=eq.${encodeURIComponent(
+        sub.id
+      )}&status=eq.pending_payment`
+    : `/rest/v1/assinaturas_acervo?id=eq.${encodeURIComponent(sub.id)}`;
 
-  const patchRes = await supabaseAdminFetch(
-    `/rest/v1/assinaturas_acervo?id=eq.${encodeURIComponent(sub.id)}`,
-    {
-      method: 'PATCH',
-      headers: { Prefer: 'return=representation' },
-      body: JSON.stringify({
-        status: 'active',
-        current_period_start: nowIso,
-        current_period_end: targetEndIso,
-        grace_until: null,
-        canceled_at: null,
-        mp_preapproval_id: effectivePreapprovalId,
-        mp_last_order_id: effectiveOrderId,
-        drive_sync_status: 'pending',
-        drive_sync_error: null,
-        updated_at: nowIso,
-      }),
-    }
-  );
+  const patchRes = await supabaseAdminFetch(patchUrl, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      status: 'active',
+      current_period_start: nowIso,
+      current_period_end: targetEndIso,
+      grace_until: null,
+      canceled_at: null,
+      mp_preapproval_id: effectivePreapprovalId,
+      mp_last_order_id: effectiveOrderId,
+      drive_sync_status: 'pending',
+      drive_sync_error: null,
+      updated_at: nowIso,
+    }),
+  });
 
   if (!patchRes.ok) {
     const errText = await patchRes.text().catch(() => '');
@@ -722,6 +727,16 @@ export async function activateOrRenewAcervoSubscription(params: {
   }
 
   const updatedRows = (await patchRes.json()) as AssinaturaAcervoWithPlan[];
+  if (
+    isInitialActivation &&
+    (!Array.isArray(updatedRows) || updatedRows.length === 0)
+  ) {
+    console.log(
+      `[Acervo Activate] Ativação concorrente ignorada para ${sub.id} (já processada por outro webhook).`
+    );
+    return fetchAcervoSubscriptionById(sub.id);
+  }
+
   const updatedSub: AssinaturaAcervoWithPlan = {
     ...(updatedRows[0] || sub),
     plan: sub.plan,
@@ -763,30 +778,114 @@ export async function activateOrRenewAcervoSubscription(params: {
   }
 
   // Side effects best-effort (não travam nem derrubam o webhook)
-  const effectiveIsRenewal = Boolean(params.isRenewal) || otherSubs.some((o) => o.plan_id === sub.plan_id);
+  const effectiveIsRenewal =
+    Boolean(params.isRenewal) || otherSubs.some((o) => o.plan_id === sub.plan_id);
   void (async () => {
-    const [{ emails, fullName }, authorizedFolders] = await Promise.all([
-      resolveNotificationRecipientsForUser(updatedSub.user_id, updatedSub.google_drive_email),
-      resolveAuthorizedFoldersForSubscriptionServer(updatedSub),
-    ]);
+    const spDateKey = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
 
-    await Promise.all([
-      sendAcervoWelcomeOrRenewalEmail({
-        toEmails: emails,
-        userName: fullName,
-        planName: getPlanNameForSub(updatedSub),
-        selectedPack: updatedSub.selected_pack,
-        selectedTuning: updatedSub.selected_tuning,
-        googleDriveEmail: updatedSub.google_drive_email,
-        validUntilIso: updatedSub.current_period_end,
-        authorizedFolders,
-        isRenewal: effectiveIsRenewal,
-        billingCycle,
-      }),
+    const emailEventId = effectiveIsRenewal
+      ? `acervo_renewal_email:${updatedSub.id}:${spDateKey}`
+      : `acervo_welcome_email:${updatedSub.id}`;
+    const adminAlertEventId = effectiveIsRenewal
+      ? `acervo_admin_renewal_alert:${updatedSub.id}:${spDateKey}`
+      : `acervo_admin_sale_alert:${updatedSub.id}`;
+
+    const [emailClaim, adminAlertClaim, recipientInfo, authorizedFolders] =
+      await Promise.all([
+        isSupabaseConfigured()
+          ? claimAcervoPaymentEvent({
+              provider: 'internal_email',
+              externalEventId: emailEventId,
+              eventType: effectiveIsRenewal ? 'email.renewal' : 'email.welcome',
+              mpResourceId: updatedSub.id,
+              assinaturaId: updatedSub.id,
+              status: 'processed',
+            })
+          : Promise.resolve({ claimed: false, duplicate: false }),
+        isSupabaseConfigured()
+          ? claimAcervoPaymentEvent({
+              provider: 'internal_admin_alert',
+              externalEventId: adminAlertEventId,
+              eventType: effectiveIsRenewal
+                ? 'admin_alert.renewal'
+                : 'admin_alert.sale',
+              mpResourceId: updatedSub.id,
+              assinaturaId: updatedSub.id,
+              status: 'processed',
+            })
+          : Promise.resolve({ claimed: false, duplicate: false }),
+        resolveNotificationRecipientsForUser(
+          updatedSub.user_id,
+          updatedSub.google_drive_email
+        ),
+        resolveAuthorizedFoldersForSubscriptionServer(updatedSub),
+      ]);
+
+    const tasks: Promise<unknown>[] = [
       triggerAppsScriptSyncBestEffort(
         effectiveIsRenewal ? 'subscription_renewed' : 'subscription_activated'
       ),
-    ]);
+    ];
+
+    if (emailClaim.claimed && !emailClaim.duplicate) {
+      tasks.push(
+        sendAcervoWelcomeOrRenewalEmail({
+          toEmails: recipientInfo.emails,
+          userName: recipientInfo.fullName,
+          planName: getPlanNameForSub(updatedSub),
+          selectedPack: updatedSub.selected_pack,
+          selectedTuning: updatedSub.selected_tuning,
+          googleDriveEmail: updatedSub.google_drive_email,
+          validUntilIso: updatedSub.current_period_end,
+          authorizedFolders,
+          isRenewal: effectiveIsRenewal,
+          billingCycle,
+        })
+      );
+    } else if (emailClaim.duplicate) {
+      console.log(
+        `[Acervo Email] Envio duplicado bloqueado por idempotência (${emailEventId}).`
+      );
+    }
+
+    if (adminAlertClaim.claimed && !adminAlertClaim.duplicate) {
+      let amountCents = updatedSub.plan?.price_cents || 0;
+      if (billingCycle === 'annual') {
+        const settings = await getAppSettings();
+        amountCents = getAnnualPriceCents(
+          getPlanSlugForSub(updatedSub),
+          settings.acervo_config
+        );
+      }
+
+      tasks.push(
+        sendAcervoAdminSaleAlertEmail({
+          customerName: recipientInfo.fullName,
+          customerEmail: recipientInfo.emails[0] || updatedSub.google_drive_email,
+          googleDriveEmail: updatedSub.google_drive_email,
+          userId: updatedSub.user_id,
+          planName: getPlanNameForSub(updatedSub),
+          selectedPack: updatedSub.selected_pack,
+          selectedTuning: updatedSub.selected_tuning,
+          paymentMethod: updatedSub.payment_method,
+          billingCycle,
+          amountCents,
+          validUntilIso: updatedSub.current_period_end,
+          isRenewal: effectiveIsRenewal,
+        })
+      );
+    } else if (adminAlertClaim.duplicate) {
+      console.log(
+        `[Acervo Admin Alert] Alerta duplicado bloqueado por idempotência (${adminAlertEventId}).`
+      );
+    }
+
+    await Promise.all(tasks);
   })().catch(() => {});
 
   return updatedSub;

@@ -3,6 +3,7 @@ import {
   type AcervoSelectedPackSlug,
   type AcervoTuningSlug,
   type AuthorizedAcervoFolder,
+  formatCentsToBRL,
   getPackLabel,
   getTuningLabel,
 } from './acervo';
@@ -426,6 +427,114 @@ O modo gratuito do Rubsax Transposer continua disponível em: ${editorUrl}`;
       badge: 'Assinatura Encerrada',
       title: subject,
       greeting,
+      bodyHtml,
+    }),
+    text,
+  });
+}
+
+export async function sendAcervoAdminSaleAlertEmail(params: {
+  customerName?: string | null;
+  customerEmail?: string | null;
+  googleDriveEmail: string;
+  userId: string;
+  planName: string;
+  selectedPack: AcervoSelectedPackSlug;
+  selectedTuning: AcervoTuningSlug;
+  paymentMethod: 'card_recurring' | 'pix_30d';
+  billingCycle?: AcervoBillingCycle;
+  amountCents: number;
+  validUntilIso: string | null;
+  isRenewal?: boolean;
+}): Promise<EmailSendResult> {
+  const adminRecipients = Array.from(
+    new Set(
+      [
+        (process.env.ADMIN_EMAIL || '').trim().toLowerCase(),
+        'contato@rubsax.com.br',
+      ].filter((e) => e.includes('@'))
+    )
+  );
+
+  const baseUrl = getAppBaseUrl();
+  const adminUrl = `${baseUrl}/admin`;
+  const previewUrl = `${baseUrl}/acervo?previewAs=${encodeURIComponent(params.userId)}`;
+
+  const isAnnual = params.billingCycle === 'annual';
+  const paymentLabel =
+    params.paymentMethod === 'pix_30d'
+      ? isAnnual
+        ? 'Pix Anual'
+        : 'Pix 30 dias'
+      : isAnnual
+      ? 'Cartão Anual'
+      : 'Cartão Recorrente';
+  const amountFormatted = formatCentsToBRL(params.amountCents);
+  const packStr = getPackLabel(params.selectedPack);
+  const tuningStr = getTuningLabel(params.selectedTuning);
+  const validUntilStr = formatDatePtBr(params.validUntilIso);
+  const displayCustomer =
+    params.customerName?.trim() || params.customerEmail?.trim() || params.googleDriveEmail;
+
+  const subject = params.isRenewal
+    ? `[Renovação] Acervo ${params.planName} (${paymentLabel}) — ${amountFormatted}`
+    : `[Nova Assinatura] Acervo ${params.planName} (${paymentLabel}) — ${amountFormatted}`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 16px 0;">
+      ${
+        params.isRenewal
+          ? 'Uma assinatura do Acervo Rubsax acabou de ser <strong>renovada</strong> com pagamento confirmado!'
+          : 'Boa notícia! Um novo cliente acabou de assinar o <strong>Acervo Rubsax</strong> com pagamento confirmado!'
+      }
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#090d16;border:1px solid #27272a;border-radius:12px;margin:0 0 18px 0;">
+      <tr>
+        <td style="padding:14px 16px;font-size:13px;line-height:1.65;color:#d4d4d8;">
+          <div><strong style="color:#f59e0b;">Cliente:</strong> ${escapeHtml(displayCustomer)}${
+    params.customerEmail ? ` (${escapeHtml(params.customerEmail)})` : ''
+  }</div>
+          <div><strong style="color:#f59e0b;">E-mail Google Drive:</strong> ${escapeHtml(params.googleDriveEmail)}</div>
+          <div><strong style="color:#f59e0b;">Plano:</strong> ${escapeHtml(params.planName)}${
+    isAnnual ? ' (Anual — 12 meses)' : ' (Mensal)'
+  }</div>
+          <div><strong style="color:#f59e0b;">Pacote / Afinação:</strong> ${escapeHtml(packStr)} • ${escapeHtml(tuningStr)}</div>
+          <div><strong style="color:#f59e0b;">Forma de Pagamento:</strong> ${escapeHtml(paymentLabel)}</div>
+          <div><strong style="color:#f59e0b;">Valor:</strong> <span style="color:#34d399;font-weight:800;">${escapeHtml(amountFormatted)}</span></div>
+          <div><strong style="color:#f59e0b;">Válido até:</strong> ${escapeHtml(validUntilStr)}</div>
+        </td>
+      </tr>
+    </table>
+    <div style="margin:20px 0 8px 0;">
+      <a href="${escapeHtml(adminUrl)}" style="display:inline-block;padding:11px 18px;background-color:#f59e0b;color:#090d16;font-weight:800;font-size:13px;text-decoration:none;border-radius:10px;margin-right:8px;margin-bottom:8px;">
+        Abrir Painel /admin
+      </a>
+      <a href="${escapeHtml(previewUrl)}" style="display:inline-block;padding:11px 18px;background-color:#1e293b;color:#fcd34d;font-weight:700;font-size:13px;text-decoration:none;border-radius:10px;border:1px solid #3f3f46;margin-bottom:8px;">
+        Ver área do cliente
+      </a>
+    </div>
+  `;
+
+  const text = `${params.isRenewal ? 'Renovação confirmada' : 'Nova assinatura confirmada'}!
+
+Cliente: ${displayCustomer}${params.customerEmail ? ` (${params.customerEmail})` : ''}
+E-mail Google Drive: ${params.googleDriveEmail}
+Plano: ${params.planName}${isAnnual ? ' (Anual — 12 meses)' : ' (Mensal)'}
+Pacote / Afinação: ${packStr} • ${tuningStr}
+Forma de Pagamento: ${paymentLabel}
+Valor: ${amountFormatted}
+Válido até: ${validUntilStr}
+
+Painel /admin: ${adminUrl}
+Ver área do cliente: ${previewUrl}`;
+
+  return sendResendEmail({
+    to: adminRecipients,
+    subject,
+    html: buildEmailLayout({
+      badge: params.isRenewal ? 'Alerta Admin • Renovação' : 'Alerta Admin • Nova Venda',
+      title: subject,
+      greeting: 'Resumo da operação:',
       bodyHtml,
     }),
     text,

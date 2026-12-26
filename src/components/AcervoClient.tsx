@@ -35,11 +35,13 @@ import {
   Ban,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   CreditCard,
   Crown,
   ExternalLink,
+  Eye,
   FolderOpen,
   Info,
   Loader2,
@@ -55,6 +57,12 @@ import {
   X,
 } from 'lucide-react';
 
+interface AcervoPreviewTarget {
+  id: string;
+  email: string;
+  full_name: string | null;
+}
+
 interface AcervoMeResponse {
   user: {
     id: string;
@@ -62,6 +70,7 @@ interface AcervoMeResponse {
     full_name: string | null;
     avatar_url: string | null;
   } | null;
+  previewTarget?: AcervoPreviewTarget | null;
   isDev: boolean;
   plans: AcervoPlanoRow[];
   acervoConfig: AcervoConfig;
@@ -225,14 +234,60 @@ export default function AcervoClient({
   } | null>(null);
 
   const [endingTest, setEndingTest] = useState<boolean>(false);
+  const [previewTarget, setPreviewTarget] = useState<AcervoPreviewTarget | null>(null);
+  const isReadOnlyPreview = Boolean(previewTarget);
+  const [firstAccessOpen, setFirstAccessOpen] = useState<boolean>(true);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem('rubsax_acervo_guide_v1_collapsed') === '1') {
+        setFirstAccessOpen(false);
+      }
+    } catch {
+      // Silencioso em navegadores sem localStorage
+    }
+  }, []);
+
+  const toggleFirstAccessGuide = () => {
+    setFirstAccessOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          'rubsax_acervo_guide_v1_collapsed',
+          next ? '0' : '1'
+        );
+      } catch {
+        // Silencioso
+      }
+      return next;
+    });
+  };
 
   const loadAcervoMe = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/acervo/me', { cache: 'no-store' });
+      const previewUserId =
+        typeof window !== 'undefined'
+          ? (new URLSearchParams(window.location.search).get('previewAs') || '').trim()
+          : '';
+
+      let res: Response | null = null;
+      if (previewUserId) {
+        const previewRes = await fetch(
+          `/api/admin/acervo/preview-as?userId=${encodeURIComponent(previewUserId)}`,
+          { cache: 'no-store' }
+        );
+        if (previewRes.ok) {
+          res = previewRes;
+        }
+      }
+      if (!res) {
+        res = await fetch('/api/acervo/me', { cache: 'no-store' });
+      }
       if (!res.ok) return;
       const data = (await res.json()) as AcervoMeResponse;
 
+      setPreviewTarget(data.previewTarget || null);
       if (Array.isArray(data.plans) && data.plans.length > 0) {
         setPlans(data.plans);
       }
@@ -302,7 +357,7 @@ export default function AcervoClient({
         if (data.activated) {
           setReturnBanner({
             type: 'ok',
-            text: 'Assinatura confirmada e ativada! Seu acesso ao Acervo e ao Rubsax Transposer PRO já está liberado.',
+            text: 'Assinatura confirmada e ativada! O botão da sua pasta do Google Drive já está liberado logo abaixo nesta página (e você também receberá os links e instruções no seu e-mail).',
           });
         } else {
           setReturnBanner({
@@ -514,6 +569,7 @@ export default function AcervoClient({
   };
 
   const handleRequestShowcaseCheckout = (method: 'card' | 'pix' | 'admin') => {
+    if (isReadOnlyPreview) return;
     setShowcaseMsg(null);
 
     if (!selectedPlanSlug) {
@@ -773,6 +829,7 @@ export default function AcervoClient({
 
   const handleUpdateDriveEmail = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnlyPreview) return;
     setEmailFeedback(null);
 
     if (!newDriveEmailValidation.valid) {
@@ -810,6 +867,7 @@ export default function AcervoClient({
 
   const handleUpdateSelection = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnlyPreview) return;
     setSelectionFeedback(null);
     setUpdatingSelection(true);
     try {
@@ -908,9 +966,9 @@ export default function AcervoClient({
                 <h4 className="text-xl font-extrabold text-white">
                   Assinatura ativada!
                 </h4>
-                <p className="text-xs sm:text-sm text-emerald-200">
-                  Pagamento confirmado! Suas pastas do Google Drive e o Rubsax Transposer PRO já
-                  foram liberados.
+                <p className="text-xs sm:text-sm text-emerald-200 max-w-md">
+                  Pagamento confirmado! O botão da sua pasta do Google Drive já está liberado logo
+                  abaixo nesta página (e também enviamos os links e instruções para o seu e-mail).
                 </p>
                 <button
                   type="button"
@@ -1040,6 +1098,42 @@ export default function AcervoClient({
     );
   }
 
+  const renderPreviewBanner = () => {
+    if (!previewTarget) return null;
+    return (
+      <div className="p-4 rounded-2xl bg-purple-950/60 border-2 border-purple-500/60 text-purple-100 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm shadow-lg">
+        <div className="flex items-start gap-2.5">
+          <Eye className="w-5 h-5 text-purple-300 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-extrabold text-white">
+              Modo Visualização Admin (Somente Leitura)
+            </p>
+            <p className="text-xs text-purple-200 mt-0.5">
+              Vendo exatamente como{' '}
+              <strong>{previewTarget.full_name || previewTarget.email}</strong> (
+              <span className="font-mono">{previewTarget.email}</span>) enxerga o{' '}
+              <code>/acervo</code>. Nenhuma alteração ou e-mail é enviado ao cliente.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin"
+            className="px-3.5 py-2 rounded-xl bg-purple-500 hover:bg-purple-400 text-studio-950 font-extrabold text-xs transition"
+          >
+            Sair da visualização
+          </Link>
+          <a
+            href="/acervo"
+            className="px-3.5 py-2 rounded-xl bg-studio-900 hover:bg-zinc-800 border border-purple-400/40 text-purple-100 font-bold text-xs transition"
+          >
+            Meu Acervo
+          </a>
+        </div>
+      </div>
+    );
+  };
+
   // =========================================================================
   // ESTADO 1: ASSINANTE COM ACESSO ATIVO (active, past_due ou canceled vigente)
   // =========================================================================
@@ -1057,13 +1151,14 @@ export default function AcervoClient({
       DEFAULT_ACERVO_PLANS_FALLBACK.find((p) => p.slug === subscriberPlanSlug)?.name ||
       'Acervo Rubsax';
 
-    const emailChangeBlocked = Boolean(emailCooldown && !emailCooldown.allowed);
-    const selectionChangeBlocked = Boolean(
-      selectionCooldown && !selectionCooldown.allowed
-    );
+    const emailChangeBlocked =
+      isReadOnlyPreview || Boolean(emailCooldown && !emailCooldown.allowed);
+    const selectionChangeBlocked =
+      isReadOnlyPreview || Boolean(selectionCooldown && !selectionCooldown.allowed);
 
     return (
       <div className="space-y-6">
+        {renderPreviewBanner()}
         {returnBanner && (
           <div
             className={`p-4 rounded-2xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 ${
@@ -1133,6 +1228,15 @@ export default function AcervoClient({
                   {subscription.google_drive_email}
                 </strong>
               </p>
+              {subscription.drive_sync_status === 'synced' && (
+                <p className="text-[11px] text-emerald-300 font-semibold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Seu acesso já está liberado no botão logo abaixo e também foi enviado para o
+                    seu e-mail.
+                  </span>
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
@@ -1146,6 +1250,10 @@ export default function AcervoClient({
 
               <button
                 type="button"
+                disabled={isReadOnlyPreview}
+                title={
+                  isReadOnlyPreview ? 'Desativado no modo visualização Admin' : undefined
+                }
                 onClick={() => {
                   setUpgradeMsg(null);
                   setUpgradePlanSlug(
@@ -1153,7 +1261,7 @@ export default function AcervoClient({
                   );
                   setChangePlanOpen(true);
                 }}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-100 text-xs font-bold"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-100 text-xs font-bold disabled:opacity-50"
               >
                 <ArrowUpDown className="w-3.5 h-3.5 text-sax-400" />
                 <span>Trocar de Plano</span>
@@ -1163,7 +1271,10 @@ export default function AcervoClient({
                 acervoConfig.pix_30d_enabled && (
                   <button
                     type="button"
-                    disabled={checkoutBusy !== null}
+                    disabled={checkoutBusy !== null || isReadOnlyPreview}
+                    title={
+                      isReadOnlyPreview ? 'Desativado no modo visualização Admin' : undefined
+                    }
                     onClick={() =>
                       void startCheckoutFlow('pix', {
                         planSlug: subscriberPlanSlug,
@@ -1186,8 +1297,12 @@ export default function AcervoClient({
               {!isCanceled && (
                 <button
                   type="button"
+                  disabled={isReadOnlyPreview}
+                  title={
+                    isReadOnlyPreview ? 'Desativado no modo visualização Admin' : undefined
+                  }
                   onClick={() => setCancelModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-950/40 hover:bg-red-900/50 border border-red-500/35 text-red-200 text-xs font-bold"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-950/40 hover:bg-red-900/50 border border-red-500/35 text-red-200 text-xs font-bold disabled:opacity-50"
                 >
                   <Ban className="w-3.5 h-3.5" />
                   <span>Cancelar assinatura</span>
@@ -1298,6 +1413,89 @@ export default function AcervoClient({
                   )}
                 </div>
               ))}
+            </div>
+          )}
+        </section>
+
+        {/* Checklist recolhível de 1º acesso */}
+        <section className="rounded-3xl bg-studio-900 border border-zinc-800 overflow-hidden">
+          <button
+            type="button"
+            onClick={toggleFirstAccessGuide}
+            className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-3 text-left hover:bg-zinc-900/60 transition"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="p-2 rounded-xl bg-sax-500/15 border border-sax-500/35 text-sax-400 shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold text-white">
+                  Primeiro acesso? Veja como aproveitar em 1 minuto
+                </h3>
+                <p className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">
+                  3 passos rápidos para favoritar suas pastas e usar o Transposer PRO
+                </p>
+              </div>
+            </div>
+            <ChevronDown
+              className={`w-4 h-4 text-sax-400 shrink-0 transition-transform duration-200 ${
+                firstAccessOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {firstAccessOpen && (
+            <div className="px-5 sm:px-6 pb-5 sm:pb-6 pt-1 border-t border-zinc-800 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="p-4 rounded-2xl bg-studio-950 border border-zinc-800 space-y-1.5">
+                <span className="inline-block px-2 py-0.5 rounded-full bg-sax-500/15 border border-sax-500/35 text-sax-300 text-[10px] font-extrabold">
+                  Passo 1
+                </span>
+                <h4 className="font-extrabold text-white text-sm">
+                  Abra e favorite no Google Drive
+                </h4>
+                <p className="text-zinc-400 leading-relaxed">
+                  Abra a pasta acima logado em{' '}
+                  <strong className="text-sax-300 font-mono break-all">
+                    {subscription.google_drive_email}
+                  </strong>
+                  , toque no menu <strong className="text-zinc-200">⋮</strong> (ou botão
+                  direito) e clique em{' '}
+                  <strong className="text-zinc-200">&ldquo;Adicionar estrela&rdquo;</strong>{' '}
+                  para encontrar suas partituras em 1 toque.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-studio-950 border border-zinc-800 space-y-1.5">
+                <span className="inline-block px-2 py-0.5 rounded-full bg-sax-500/15 border border-sax-500/35 text-sax-300 text-[10px] font-extrabold">
+                  Passo 2
+                </span>
+                <h4 className="font-extrabold text-white text-sm">
+                  Baixe PDFs, MP3 e .mscz
+                </h4>
+                <p className="text-zinc-400 leading-relaxed">
+                  Cada música contém PDF pronto para celular ou impressão, playback MP3 e
+                  arquivo editável <code className="text-sax-300">.mscz</code>. O acesso é
+                  em modo leitor — você pode baixar normalmente.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-studio-950 border border-zinc-800 space-y-1.5">
+                <span className="inline-block px-2 py-0.5 rounded-full bg-sax-500/15 border border-sax-500/35 text-sax-300 text-[10px] font-extrabold">
+                  Passo 3
+                </span>
+                <h4 className="font-extrabold text-white text-sm">
+                  Mude o tom no Transposer PRO
+                </h4>
+                <p className="text-zinc-400 leading-relaxed">
+                  Baixe qualquer <code className="text-sax-300">.mscz</code> da pasta,
+                  clique em{' '}
+                  <strong className="text-zinc-200">
+                    &ldquo;Abrir Rubsax Transposer (PRO Liberado)&rdquo;
+                  </strong>{' '}
+                  e carregue o arquivo para transpor o tom e exportar PDF limpo sem marca
+                  d&apos;água.
+                </p>
+              </div>
             </div>
           )}
         </section>
@@ -1691,6 +1889,7 @@ export default function AcervoClient({
   // =========================================================================
   return (
     <div className="space-y-8">
+      {renderPreviewBanner()}
       {returnBanner && (
         <div
           className={`p-4 rounded-2xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 ${
@@ -2125,7 +2324,8 @@ export default function AcervoClient({
         <div className="pt-2 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            disabled={checkoutBusy !== null}
+            disabled={checkoutBusy !== null || isReadOnlyPreview}
+            title={isReadOnlyPreview ? 'Desativado no modo visualização Admin' : undefined}
             onClick={() => handleRequestShowcaseCheckout('card')}
             className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-lg disabled:opacity-50 active:scale-[0.97] transition ${
               showcaseChecklist.allOk
@@ -2148,7 +2348,8 @@ export default function AcervoClient({
           {acervoConfig.pix_30d_enabled && (
             <button
               type="button"
-              disabled={checkoutBusy !== null}
+              disabled={checkoutBusy !== null || isReadOnlyPreview}
+              title={isReadOnlyPreview ? 'Desativado no modo visualização Admin' : undefined}
               onClick={() => handleRequestShowcaseCheckout('pix')}
               className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-sax-500/45 text-sax-300 text-xs sm:text-sm font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
             >

@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Crown,
   Download,
+  Eye,
   FolderOpen,
   Loader2,
   PlayCircle,
@@ -28,6 +29,11 @@ import {
   Ban,
 } from 'lucide-react';
 
+import {
+  getPackLabel,
+  getTuningLabel,
+} from '@/lib/acervo';
+
 type AdminTab = 'overview' | 'settings' | 'users' | 'acervo' | 'system';
 type OverviewPeriod = '7' | '30' | '90' | 'all';
 type TxStatusFilter = 'all' | 'approved' | 'pending' | 'expired' | 'rejected';
@@ -36,12 +42,23 @@ interface OverviewMetrics {
   revenueToday: number;
   revenueMonth: number;
   revenueTotal: number;
+  transposerRevenueToday?: number;
+  transposerRevenueMonth?: number;
+  transposerRevenueTotal?: number;
+  acervoRevenueToday?: number;
+  acervoRevenueMonth?: number;
+  acervoRevenueTotal?: number;
+  acervoPaidCount?: number;
   singleRevenue: number;
   monthlyRevenue: number;
+  transposerMonthlyRevenue?: number;
   singleCount: number;
   monthlyCount: number;
+  transposerMonthlyCount?: number;
   totalAccounts: number;
   activeSubscribers: number;
+  activeTransposerSubscribers?: number;
+  activeAcervoSubscribers?: number;
   activeSingleUnlocks24h: number;
   pdfsToday: number;
   pdfsMonth: number;
@@ -54,7 +71,10 @@ interface TransactionItem {
   id: string;
   user_email: string;
   mp_payment_id?: string | null;
+  source?: 'acervo' | 'transposer';
   kind: string;
+  kind_label?: string;
+  payment_method?: 'pix' | 'card';
   amount_brl: number;
   status: string;
   paid_at: string | null;
@@ -66,6 +86,23 @@ interface UsageItem {
   user_email: string;
   action: string;
   file_hash: string;
+  created_at: string;
+}
+
+interface AdminAcervoSubSummary {
+  id: string;
+  status: string;
+  plan_name: string;
+  plan_slug: string;
+  selected_pack: string;
+  selected_tuning: string;
+  payment_method: string;
+  billing_cycle: 'monthly' | 'annual';
+  is_manual: boolean;
+  google_drive_email: string;
+  drive_sync_status: string;
+  current_period_start: string | null;
+  current_period_end: string | null;
   created_at: string;
 }
 
@@ -82,6 +119,8 @@ interface AdminUserRow {
     current_period_end: string;
   } | null;
   activeSingleUnlocksCount: number;
+  activeAcervoSubscription?: AdminAcervoSubSummary | null;
+  latestAcervoSubscription?: AdminAcervoSubSummary | null;
 }
 
 function formatBRL(val: number): string {
@@ -357,11 +396,12 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   const handleExportTransactionsCsv = () => {
     downloadCsvPtBr(
       `rubsax-transacoes-${periodDays}d.csv`,
-      ['ID', 'Usuário', 'Tipo', 'Valor (BRL)', 'Status', 'MP Payment ID', 'Pago em', 'Criado em'],
+      ['ID', 'Origem', 'Usuário', 'Tipo', 'Valor (BRL)', 'Status', 'MP Payment ID', 'Pago em', 'Criado em'],
       allPeriodTransactions.map((t) => [
         t.id,
+        t.source === 'acervo' ? 'Acervo' : 'Transposer',
         t.user_email,
-        t.kind,
+        t.kind_label || t.kind,
         Number(t.amount_brl || 0).toFixed(2).replace('.', ','),
         t.status,
         t.mp_payment_id || '',
@@ -388,15 +428,22 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   const handleExportUsersCsv = () => {
     downloadCsvPtBr(
       'rubsax-usuarios.csv',
-      ['ID', 'E-mail', 'Nome', 'Tipo Acesso', 'Validade', 'Avulsos Ativos', 'Criado em'],
+      ['ID', 'E-mail', 'Nome', 'Assinatura Acervo', 'Acesso Transposer', 'Validade Transposer', 'Avulsos Ativos', 'Criado em'],
       usersList.map((u) => [
         u.id,
         u.email || '',
         u.full_name || '',
+        u.activeAcervoSubscription
+          ? `${u.activeAcervoSubscription.plan_name} (${u.activeAcervoSubscription.status})`
+          : u.latestAcervoSubscription
+          ? `${u.latestAcervoSubscription.plan_name} (${u.latestAcervoSubscription.status})`
+          : 'Nenhuma',
         u.isAdmin
           ? 'Admin / Dev'
           : u.activeSubscription
           ? u.activeSubscription.plan_type
+          : u.activeAcervoSubscription
+          ? 'PRO (via Acervo)'
           : u.activeSingleUnlocksCount > 0
           ? 'Avulso 24h'
           : 'Prévia',
@@ -593,52 +640,68 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800">
+              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800 space-y-1">
                 <span className="text-[11px] uppercase font-bold text-zinc-400">
-                  Receita Hoje / Mês
+                  Receita Unificada (Hoje / Mês)
                 </span>
-                <p className="text-xl font-extrabold text-emerald-400 mt-1">
+                <p className="text-xl font-extrabold text-emerald-400">
                   {formatBRL(metrics?.revenueToday || 0)}
                 </p>
-                <p className="text-xs text-zinc-400 mt-0.5">
+                <p className="text-xs text-zinc-200 font-semibold">
                   No mês: {formatBRL(metrics?.revenueMonth || 0)}
                 </p>
+                <p className="text-[11px] text-zinc-400">
+                  Acervo: <strong className="text-sax-300">{formatBRL(metrics?.acervoRevenueMonth || 0)}</strong> • Transposer:{' '}
+                  <strong className="text-sky-300">{formatBRL(metrics?.transposerRevenueMonth || 0)}</strong>
+                </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800">
+              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800 space-y-1">
                 <span className="text-[11px] uppercase font-bold text-zinc-400">
-                  Receita Total (Avulsos vs Mensais)
+                  Receita Total Acumulada
                 </span>
-                <p className="text-xl font-extrabold text-sax-400 mt-1">
+                <p className="text-xl font-extrabold text-sax-400">
                   {formatBRL(metrics?.revenueTotal || 0)}
                 </p>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Avulsos ({metrics?.singleCount || 0}): {formatBRL(metrics?.singleRevenue || 0)} •
-                  Mensais ({metrics?.monthlyCount || 0}): {formatBRL(metrics?.monthlyRevenue || 0)}
+                <p className="text-[11px] text-zinc-300">
+                  Acervo ({metrics?.acervoPaidCount || 0}):{' '}
+                  <strong className="text-sax-300">{formatBRL(metrics?.acervoRevenueTotal || 0)}</strong>
+                </p>
+                <p className="text-[11px] text-zinc-400">
+                  Transposer: {formatBRL(metrics?.transposerRevenueTotal || 0)} (Avulsos:{' '}
+                  {metrics?.singleCount || 0} • Mensais:{' '}
+                  {metrics?.transposerMonthlyCount ?? metrics?.monthlyCount ?? 0})
                 </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800">
+              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800 space-y-1">
                 <span className="text-[11px] uppercase font-bold text-zinc-400">
-                  Contas &amp; Assinantes Ativos
+                  Contas &amp; Assinantes Ativos (Unificado)
                 </span>
-                <p className="text-xl font-extrabold text-white mt-1">
+                <p className="text-xl font-extrabold text-white">
                   {metrics?.totalAccounts || 0} contas
                 </p>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Assinantes/VIP ativos: <strong className="text-sax-300">{metrics?.activeSubscribers || 0}</strong> •
-                  Avulsos 24h: <strong className="text-sky-300">{metrics?.activeSingleUnlocks24h || 0}</strong>
+                <p className="text-xs text-zinc-300 font-semibold">
+                  Ativos únicos:{' '}
+                  <strong className="text-emerald-300">{metrics?.activeSubscribers || 0}</strong>
+                </p>
+                <p className="text-[11px] text-zinc-400">
+                  Acervo: <strong className="text-sax-300">{metrics?.activeAcervoSubscribers || 0}</strong> • Transposer/VIP:{' '}
+                  <strong className="text-sky-300">
+                    {metrics?.activeTransposerSubscribers ?? 0}
+                  </strong>{' '}
+                  • Avulsos 24h: <strong className="text-zinc-200">{metrics?.activeSingleUnlocks24h || 0}</strong>
                 </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800">
+              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800 space-y-1">
                 <span className="text-[11px] uppercase font-bold text-zinc-400">
-                  PDFs &amp; Prévias Únicas (Sem Modo Dev)
+                  PDFs &amp; Prévias (Transposer)
                 </span>
-                <p className="text-xl font-extrabold text-sky-400 mt-1">
+                <p className="text-xl font-extrabold text-sky-400">
                   {metrics?.pdfsToday || 0} PDFs hoje
                 </p>
-                <p className="text-xs text-zinc-400 mt-0.5">
+                <p className="text-xs text-zinc-400">
                   Mês: {metrics?.pdfsMonth || 0} PDFs • Prévias hoje:{' '}
                   <strong className="text-amber-300">
                     {metrics?.uniquePreviewScoresToday || 0} únicas
@@ -704,9 +767,26 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                       ) : (
                         filteredTransactions.map((t) => (
                           <tr key={t.id} className="hover:bg-zinc-900/50">
-                            <td className="px-3 py-2 truncate max-w-[150px]">{t.user_email}</td>
-                            <td className="px-3 py-2 font-mono">{t.kind}</td>
-                            <td className="px-3 py-2 font-bold text-emerald-400">
+                            <td className="px-3 py-2 truncate max-w-[150px]" title={t.user_email}>
+                              {t.user_email}
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex flex-col gap-0.5">
+                                <span
+                                  className={`w-fit px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${
+                                    t.source === 'acervo'
+                                      ? 'bg-sax-500/15 text-sax-300 border-sax-500/35'
+                                      : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+                                  }`}
+                                >
+                                  {t.source === 'acervo' ? 'Acervo' : 'Transposer'}
+                                </span>
+                                <span className="text-[11px] text-zinc-200 leading-tight">
+                                  {t.kind_label || t.kind}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 font-bold text-emerald-400 whitespace-nowrap">
                               {formatBRL(Number(t.amount_brl || 0))}
                             </td>
                             <td className="px-3 py-2">{renderStatusBadge(t.status)}</td>
@@ -1453,8 +1533,8 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                 <thead className="bg-studio-950 text-zinc-400">
                   <tr>
                     <th className="px-4 py-3">Usuário</th>
-                    <th className="px-4 py-3">Status Atual</th>
-                    <th className="px-4 py-3">Conceder VIP</th>
+                    <th className="px-4 py-3">Status Unificado (Acervo + Transposer)</th>
+                    <th className="px-4 py-3">Cortesia VIP (Transposer)</th>
                     <th className="px-4 py-3 text-right">Ações</th>
                   </tr>
                 </thead>
@@ -1476,6 +1556,8 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                     usersList.map((u) => {
                       const daysVal = vipDaysByUser[u.id] ?? 30;
                       const busy = userActionId === u.id;
+                      const acervoSub = u.activeAcervoSubscription || null;
+                      const latestAcervo = u.latestAcervoSubscription || null;
                       return (
                         <tr key={u.id} className="hover:bg-zinc-900/40">
                           <td className="px-4 py-3">
@@ -1488,29 +1570,96 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                               )}
                             </p>
                             <p className="text-zinc-400">{u.email}</p>
+                            <p className="text-[10px] text-zinc-500">
+                              Cadastro: {new Date(u.created_at).toLocaleDateString('pt-BR')}
+                            </p>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 space-y-2 min-w-[260px]">
+                            {acervoSub ? (
+                              <div className="p-2 rounded-xl bg-sax-500/10 border border-sax-500/35 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sax-500/20 text-sax-300 border border-sax-500/40 font-extrabold text-[10px]">
+                                    <FolderOpen className="w-3 h-3" />
+                                    Acervo {acervoSub.plan_name}
+                                  </span>
+                                  <span className="px-1.5 py-0.5 rounded bg-zinc-900/80 border border-zinc-700 text-zinc-200 text-[10px] font-bold">
+                                    {acervoSub.is_manual
+                                      ? 'Manual'
+                                      : acervoSub.payment_method === 'pix_30d'
+                                      ? acervoSub.billing_cycle === 'annual'
+                                        ? 'Pix Anual'
+                                        : 'Pix 30d'
+                                      : acervoSub.billing_cycle === 'annual'
+                                      ? 'Cartão Anual'
+                                      : 'Cartão'}
+                                  </span>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                      acervoSub.drive_sync_status === 'synced'
+                                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                        : acervoSub.drive_sync_status === 'error'
+                                        ? 'bg-red-500/15 text-red-300 border-red-500/35'
+                                        : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                    }`}
+                                  >
+                                    Drive: {acervoSub.drive_sync_status}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-zinc-300">
+                                  {getPackLabel(acervoSub.selected_pack)} •{' '}
+                                  {getTuningLabel(acervoSub.selected_tuning)}
+                                </p>
+                                <p className="text-[10px] text-zinc-400">
+                                  Desde{' '}
+                                  {new Date(
+                                    acervoSub.current_period_start || acervoSub.created_at
+                                  ).toLocaleDateString('pt-BR')}{' '}
+                                  → Até{' '}
+                                  {acervoSub.current_period_end
+                                    ? new Date(acervoSub.current_period_end).toLocaleDateString(
+                                        'pt-BR'
+                                      )
+                                    : '—'}
+                                </p>
+                              </div>
+                            ) : latestAcervo ? (
+                              <div className="text-[11px] text-zinc-400">
+                                <span className="px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 font-bold text-[10px]">
+                                  Acervo {latestAcervo.plan_name}: {latestAcervo.status}
+                                </span>
+                              </div>
+                            ) : null}
+
                             {u.activeSubscription ? (
                               <div>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">
                                   <Crown className="w-3 h-3" />
                                   {u.activeSubscription.plan_type === 'manual_vip'
-                                    ? 'VIP Cortesia'
-                                    : 'Assinante Mensal'}
+                                    ? 'Transposer VIP Cortesia'
+                                    : 'Transposer Mensal'}
                                 </span>
-                                <p className="text-[11px] text-zinc-400 mt-1">
+                                <span className="ml-2 text-[10px] text-zinc-400">
                                   Até{' '}
                                   {new Date(
                                     u.activeSubscription.current_period_end
                                   ).toLocaleDateString('pt-BR')}
-                                </p>
+                                </span>
                               </div>
-                            ) : u.activeSingleUnlocksCount > 0 ? (
-                              <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold text-[11px]">
-                                {u.activeSingleUnlocksCount} música(s) avulsa(s)
+                            ) : acervoSub ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Transposer PRO (incluso no Acervo)
                               </span>
+                            ) : u.activeSingleUnlocksCount > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold text-[10px]">
+                                Transposer: {u.activeSingleUnlocksCount} avulso(s) 24h
+                              </span>
+                            ) : !latestAcervo ? (
+                              <span className="text-zinc-500">Conta Gratuita (Modo Prévia)</span>
                             ) : (
-                              <span className="text-zinc-500">Modo Prévia</span>
+                              <span className="text-zinc-500 text-[10px] block">
+                                Transposer: Modo Prévia
+                              </span>
                             )}
                           </td>
                           <td className="px-4 py-3">
@@ -1541,20 +1690,32 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                                 ) : (
                                   <Crown className="w-3 h-3" />
                                 )}
-                                <span>Conceder Acesso VIP</span>
+                                <span>Conceder VIP</span>
                               </button>
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void handleRevokeUser(u.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-500/40 text-red-200 font-bold disabled:opacity-50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
-                            >
-                              <Ban className="w-3 h-3" />
-                              <span>Revogar Acesso</span>
-                            </button>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Link
+                                href={`/acervo?previewAs=${u.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Ver área /acervo exatamente como este usuário vê (somente leitura)"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-sax-300 font-bold text-[11px] transition"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Ver área</span>
+                              </Link>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleRevokeUser(u.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-500/40 text-red-200 font-bold disabled:opacity-50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
+                              >
+                                <Ban className="w-3 h-3" />
+                                <span>Revogar</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );

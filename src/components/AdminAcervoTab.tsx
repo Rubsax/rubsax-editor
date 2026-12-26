@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   ACERVO_BASE_TUNINGS,
   ACERVO_PACKS,
@@ -17,6 +18,7 @@ import {
   formatCentsToBRL,
   getAnnualDiscountPercent,
   getAnnualMonthlyEquivalentCents,
+  getBillingCycleFromNotes,
   getPackLabel,
   getTuningLabel,
   isDriveFolderIdFilled,
@@ -26,12 +28,17 @@ import {
   AlertCircle,
   Ban,
   CheckCircle2,
+  ChevronDown,
   Clock,
+  CreditCard,
   Crown,
   ExternalLink,
+  Eye,
   FolderOpen,
   Loader2,
+  Mail,
   PlayCircle,
+  QrCode,
   RefreshCw,
   Save,
   Search,
@@ -39,6 +46,98 @@ import {
   Sliders,
   UserPlus,
 } from 'lucide-react';
+
+function CollapsibleDrawer({
+  title,
+  subtitle,
+  icon,
+  badge,
+  defaultOpen = false,
+  borderClass = 'border-zinc-800',
+  headerRight,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  icon?: React.ReactNode;
+  badge?: React.ReactNode;
+  defaultOpen?: boolean;
+  borderClass?: string;
+  headerRight?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState<boolean>(defaultOpen);
+  return (
+    <section
+      className={`rounded-2xl bg-studio-900 border ${borderClass} overflow-hidden`}
+    >
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setOpen((prev) => !prev);
+          }
+        }}
+        className="w-full px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-zinc-900/60 transition select-none"
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          <ChevronDown
+            className={`w-4 h-4 text-sax-400 shrink-0 mt-0.5 transition-transform duration-200 ${
+              open ? 'rotate-180' : ''
+            }`}
+          />
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400 flex items-center gap-1.5 flex-wrap">
+              {icon}
+              <span>{title}</span>
+            </h3>
+            {subtitle && (
+              <p className="text-[11px] text-zinc-400 mt-0.5">{subtitle}</p>
+            )}
+          </div>
+        </div>
+        <div
+          className="flex flex-wrap items-center gap-2 shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {badge}
+          {headerRight}
+        </div>
+      </div>
+      {open && <div className="border-t border-zinc-800">{children}</div>}
+    </section>
+  );
+}
+
+function renderPaymentMethodBadge(sub: AdminAcervoSubscriptionRow) {
+  const isManual = !sub.mp_preapproval_id && !sub.mp_last_order_id;
+  if (isManual) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-800 text-zinc-300 border border-zinc-600 whitespace-nowrap">
+        <span>Manual / Teste</span>
+      </span>
+    );
+  }
+  const billingCycle = getBillingCycleFromNotes(sub.notes);
+  const isAnnual = billingCycle === 'annual';
+  if (sub.payment_method === 'pix_30d') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 whitespace-nowrap">
+        <QrCode className="w-3 h-3" />
+        <span>{isAnnual ? 'Pix Anual' : 'Pix 30d (QR Code)'}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-500/15 text-sky-300 border border-sky-500/35 whitespace-nowrap">
+      <CreditCard className="w-3 h-3" />
+      <span>{isAnnual ? 'Cartão Anual' : 'Cartão Recorrente'}</span>
+    </span>
+  );
+}
 
 interface WhitelistEntry {
   email: string;
@@ -136,6 +235,7 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
     text: string;
   } | null>(null);
   const [actionSubId, setActionSubId] = useState<string | null>(null);
+  const [resendingSubId, setResendingSubId] = useState<string | null>(null);
 
   // Form manual grant
   const [grantEmail, setGrantEmail] = useState<string>(adminEmail);
@@ -475,6 +575,32 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
     }
   };
 
+  const handleResendWelcomeEmail = async (subscriptionId: string) => {
+    setResendingSubId(subscriptionId);
+    setSubFeedback(null);
+    try {
+      const res = await fetch('/api/admin/acervo/resend-welcome', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscriptionId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setSubFeedback({
+          type: 'err',
+          text: data.error || 'Não foi possível reenviar o e-mail de boas-vindas.',
+        });
+        return;
+      }
+      setSubFeedback({
+        type: 'ok',
+        text: data.message || 'E-mail de boas-vindas reenviado com sucesso!',
+      });
+    } finally {
+      setResendingSubId(null);
+    }
+  };
+
   const handleCheckExpirations = async () => {
     setCheckingExpirations(true);
     setExpirationSummary(null);
@@ -648,11 +774,23 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
   );
 
   const showcaseVideoId = extractYouTubeVideoId(configForm.showcase_youtube_url);
+  const errorLogsCount = useMemo(
+    () => logs.filter((l) => l.result === 'error').length,
+    [logs]
+  );
+  const masterFolderConfigured =
+    isDriveFolderIdFilled(masterPasta.drive_folder_id) ||
+    Boolean(masterPasta.drive_folder_url?.trim());
   const filteredLogs = useMemo(() => {
     const recent30 = logs.slice(0, 30);
     if (logResultFilter === 'all') return recent30;
     return recent30.filter((l) => l.result === logResultFilter);
   }, [logs, logResultFilter]);
+
+  const [manualGrantOpen, setManualGrantOpen] = useState<boolean>(false);
+  const [openPackDrawers, setOpenPackDrawers] = useState<Record<string, boolean>>({});
+  const togglePackDrawer = (key: string) =>
+    setOpenPackDrawers((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const skippedWhitelistFromLogs = useMemo(
     () =>
@@ -679,17 +817,17 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
   }, [whitelistEntries, whitelistQuery]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       {/* Cabeçalho informativo da aba */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-studio-900 border border-zinc-800">
         <div>
           <h2 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
             <FolderOpen className="w-4 h-4 text-sax-400" />
-            <span>Assinantes Acervo Rubsax (v2.0 — Etapa 1)</span>
+            <span>Assinantes Acervo Rubsax</span>
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Gerencie as 15 pastas restritas do Google Drive, assinaturas/testes e configurações
-            dinâmicas (<code className="text-sax-300">acervo_config</code>).
+            Painel organizado em gavetas retráteis: clique em qualquer bloco abaixo para abrir ou
+            recolher com segurança.
           </p>
         </div>
         <button
@@ -707,19 +845,524 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
         </button>
       </div>
 
-      {/* BLOCO 0: PREÇOS DOS PLANOS & MODO ANUAL (12 MESES) */}
-      <section className="rounded-2xl bg-studio-900 border border-sax-500/40 overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400 flex items-center gap-1.5">
-              <Crown className="w-4 h-4" />
-              <span>Preços dos Planos &amp; Assinatura Anual (12 meses)</span>
-            </h3>
-            <p className="text-[11px] text-zinc-400 mt-0.5">
-              Qualquer alteração aqui atualiza automaticamente a Home (/), /acervo, /planos e o
-              checkout do Mercado Pago.
-            </p>
+      {/* GAVETA 1 (ABERTA POR PADRÃO): ASSINATURAS (assinaturas_acervo) */}
+      <CollapsibleDrawer
+        defaultOpen={true}
+        title="Assinaturas & Gestão de Assinantes"
+        subtitle="Acompanhe forma de pagamento, início, validade, status do Google Drive e visualize como o cliente vê /acervo."
+        icon={<Crown className="w-4 h-4" />}
+        borderClass="border-sax-500/40"
+        badge={
+          <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border bg-sax-500/15 border-sax-500/40 text-sax-300">
+            {subscriptions.length} registro(s)
+          </span>
+        }
+        headerRight={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={triggeringSync}
+              onClick={() => void handleTriggerDriveSync()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-[11px] font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+            >
+              {triggeringSync ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              <span>Sincronizar Drive</span>
+            </button>
+            <button
+              type="button"
+              disabled={checkingExpirations}
+              onClick={() => void handleCheckExpirations()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sax-300 border border-sax-500/40 text-[11px] font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+            >
+              {checkingExpirations ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Clock className="w-3.5 h-3.5" />
+              )}
+              <span>Verificar vencimentos</span>
+            </button>
           </div>
+        }
+      >
+        <div className="p-4 sm:p-5 space-y-5">
+          {/* Status das variáveis de ambiente da ponte Google Apps Script (sem revelar valores) */}
+          <div className="p-3 rounded-xl bg-studio-950 border border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-zinc-300">
+              Ponte Google Apps Script (Coolify):
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  syncEnvStatus.hasSyncUrl
+                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                }`}
+              >
+                APPS_SCRIPT_SYNC_URL: {syncEnvStatus.hasSyncUrl ? 'Configurada' : 'Ausente'}
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  syncEnvStatus.hasSyncSecret
+                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                }`}
+              >
+                APPS_SCRIPT_SECRET: {syncEnvStatus.hasSyncSecret ? 'Configurada' : 'Ausente'}
+              </span>
+            </div>
+          </div>
+
+          {syncFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                syncFeedback.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+              }`}
+            >
+              {syncFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{syncFeedback.text}</span>
+            </div>
+          )}
+          {expirationSummary && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                expirationSummary.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/60 border-red-500/40 text-red-200'
+              }`}
+            >
+              {expirationSummary.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{expirationSummary.text}</span>
+            </div>
+          )}
+          {subFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                subFeedback.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/60 border-red-500/40 text-red-200'
+              }`}
+            >
+              {subFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{subFeedback.text}</span>
+            </div>
+          )}
+
+          {/* Filtros e listagem de assinaturas */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                'all',
+                'active',
+                'past_due',
+                'pending_payment',
+                'canceled',
+                'expired',
+                'revoked',
+              ].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-2.5 py-1 rounded-lg font-bold border transition ${
+                    statusFilter === st
+                      ? 'bg-[#D97706] text-studio-950 border-sax-400'
+                      : 'bg-studio-950 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
+                  }`}
+                >
+                  {st === 'all' ? 'Todos' : st}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={subQuery}
+                  onChange={(e) => setSubQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void loadSubscriptions(statusFilter, subQuery);
+                  }}
+                  placeholder="Buscar e-mail..."
+                  className="pl-8 pr-2.5 py-1.5 rounded-lg bg-studio-950 border border-zinc-700 text-white text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadSubscriptions(statusFilter, subQuery)}
+                className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-bold border border-zinc-700"
+              >
+                Filtrar
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-zinc-800">
+            <table className="w-full text-xs text-left min-w-[960px]">
+              <thead className="bg-studio-950 text-zinc-400">
+                <tr>
+                  <th className="px-3 py-2.5">Assinante / Drive</th>
+                  <th className="px-3 py-2.5">Plano &amp; Seleção</th>
+                  <th className="px-3 py-2.5">Forma de Pgto</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5">Sync Drive</th>
+                  <th className="px-3 py-2.5">Início / Expiração</th>
+                  <th className="px-3 py-2.5 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800">
+                {loadingSubs ? (
+                  <tr>
+                    <td colSpan={7} className="px-3 py-8 text-center text-zinc-400">
+                      <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
+                      Carregando assinaturas...
+                    </td>
+                  </tr>
+                ) : subscriptions.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-3 py-8 text-center text-zinc-500">
+                      Nenhuma assinatura encontrada para este filtro.
+                    </td>
+                  </tr>
+                ) : (
+                  subscriptions.map((sub) => {
+                    const busy = actionSubId === sub.id;
+                    const resending = resendingSubId === sub.id;
+                    const canResendWelcome =
+                      sub.status === 'active' ||
+                      sub.status === 'past_due' ||
+                      sub.status === 'canceled';
+                    const hasSyncError = sub.drive_sync_status === 'error';
+                    const startIso = sub.current_period_start || sub.created_at;
+                    return (
+                      <tr
+                        key={sub.id}
+                        className={
+                          hasSyncError
+                            ? 'bg-red-950/30 hover:bg-red-950/45'
+                            : 'hover:bg-zinc-900/40'
+                        }
+                      >
+                        <td className="px-3 py-2.5">
+                          <p className="font-bold text-white">
+                            {sub.user_name || sub.user_email || sub.user_id.slice(0, 8)}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">{sub.user_email}</p>
+                          <p className="text-[11px] font-mono text-sax-300">
+                            Drive: {sub.google_drive_email}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <p className="font-extrabold text-zinc-100">
+                            {sub.plan?.name || sub.selected_pack}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            {getPackLabel(sub.selected_pack)} •{' '}
+                            {getTuningLabel(sub.selected_tuning)}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {renderPaymentMethodBadge(sub)}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                              STATUS_BADGE_MAP[sub.status] ||
+                              'bg-zinc-800 text-zinc-300 border-zinc-700'
+                            }`}
+                          >
+                            {sub.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 max-w-[200px]">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              SYNC_BADGE_MAP[sub.drive_sync_status] ||
+                              'bg-zinc-800 text-zinc-300 border-zinc-700'
+                            }`}
+                          >
+                            {sub.drive_sync_status}
+                          </span>
+                          {hasSyncError && sub.drive_sync_error && (
+                            <p
+                              className="text-[10px] text-red-300 mt-1 break-words leading-snug"
+                              title={sub.drive_sync_error}
+                            >
+                              {sub.drive_sync_error}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-zinc-300 whitespace-nowrap space-y-0.5">
+                          <p className="text-[11px] text-zinc-400">
+                            Início:{' '}
+                            <span className="text-zinc-200 font-semibold">
+                              {new Date(startIso).toLocaleDateString('pt-BR')}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            Expira:{' '}
+                            <strong className="text-white">
+                              {sub.current_period_end
+                                ? new Date(sub.current_period_end).toLocaleDateString('pt-BR')
+                                : '—'}
+                            </strong>
+                          </p>
+                          {sub.status === 'past_due' && sub.grace_until && (
+                            <p className="text-[10px] text-amber-300">
+                              Tolerância até{' '}
+                              {new Date(sub.grace_until).toLocaleDateString('pt-BR')}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Link
+                              href={`/acervo?previewAs=${sub.user_id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Ver exatamente como este assinante enxerga /acervo (somente leitura)"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sax-300 border border-zinc-600 text-[11px] font-bold transition"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>Ver como cliente</span>
+                            </Link>
+                            {canResendWelcome && (
+                              <button
+                                type="button"
+                                disabled={resending}
+                                title="Reenviar e-mail de boas-vindas com links do Drive"
+                                onClick={() => void handleResendWelcomeEmail(sub.id)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-200 border border-emerald-500/40 text-[11px] font-bold disabled:opacity-50 transition"
+                              >
+                                {resending ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Mail className="w-3 h-3" />
+                                )}
+                                <span>Reenviar e-mail</span>
+                              </button>
+                            )}
+                            {sub.status !== 'expired' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleUpdateSubStatus(sub.id, 'expired')}
+                                className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 text-[11px] font-bold disabled:opacity-50"
+                              >
+                                Expirar
+                              </button>
+                            )}
+                            {sub.status !== 'revoked' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleUpdateSubStatus(sub.id, 'revoked')}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-500/40 text-red-200 text-[11px] font-bold disabled:opacity-50"
+                              >
+                                <Ban className="w-3 h-3" />
+                                <span>Revogar</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Sub-gaveta retrátil para conceder/testar assinatura manual */}
+          <div className="rounded-2xl bg-studio-950 border border-sax-500/30 overflow-hidden text-xs">
+            <button
+              type="button"
+              onClick={() => setManualGrantOpen((prev) => !prev)}
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 hover:bg-zinc-900/60 transition"
+            >
+              <span className="font-extrabold text-sax-300 flex items-center gap-1.5">
+                <UserPlus className="w-4 h-4" />
+                <span>Conceder / Testar Assinatura Manual</span>
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-sax-400 transition-transform duration-200 ${
+                  manualGrantOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {manualGrantOpen && (
+              <form
+                onSubmit={handleGrantManual}
+                className="p-4 border-t border-zinc-800 space-y-3"
+              >
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGrantEmail(adminEmail);
+                      if (adminEmail.toLowerCase().endsWith('@gmail.com')) {
+                        setGrantDriveEmail(adminEmail.toLowerCase());
+                      }
+                    }}
+                    className="text-[11px] font-bold text-sax-400 hover:underline"
+                  >
+                    Usar meu e-mail Admin
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <label className="space-y-1">
+                    <span className="text-zinc-300 font-semibold">E-mail da conta no app</span>
+                    <input
+                      type="email"
+                      required
+                      value={grantEmail}
+                      onChange={(e) => setGrantEmail(e.target.value)}
+                      placeholder="usuario@exemplo.com"
+                      className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-zinc-300 font-semibold">
+                      E-mail Google (Google Drive)
+                    </span>
+                    <input
+                      type="email"
+                      required
+                      value={grantDriveEmail}
+                      onChange={(e) => setGrantDriveEmail(e.target.value)}
+                      placeholder="conta@gmail.com"
+                      className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-zinc-300 font-semibold">Plano</span>
+                    <select
+                      value={grantPlanSlug}
+                      onChange={(e) => setGrantPlanSlug(e.target.value as AcervoPlanSlug)}
+                      className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                    >
+                      {(plans.length > 0
+                        ? plans
+                        : [
+                            { slug: 'essencial', name: 'Essencial', price_cents: 1990 },
+                            { slug: 'completo', name: 'Completo', price_cents: 2990 },
+                            { slug: 'master', name: 'Master', price_cents: 4490 },
+                          ]
+                      ).map((p) => (
+                        <option key={p.slug} value={p.slug}>
+                          {p.name} ({formatCentsToBRL(p.price_cents)}/mês)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {grantPlanSlug !== 'master' && (
+                    <label className="space-y-1">
+                      <span className="text-zinc-300 font-semibold">Pacote</span>
+                      <select
+                        value={grantPack}
+                        onChange={(e) => setGrantPack(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                      >
+                        {ACERVO_PACKS.map((pk) => (
+                          <option key={pk.slug} value={pk.slug}>
+                            {pk.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  {grantPlanSlug === 'essencial' && (
+                    <label className="space-y-1">
+                      <span className="text-zinc-300 font-semibold">Afinação</span>
+                      <select
+                        value={grantTuning}
+                        onChange={(e) => setGrantTuning(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                      >
+                        {ACERVO_BASE_TUNINGS.map((tn) => (
+                          <option key={tn.slug} value={tn.slug}>
+                            {tn.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <label className="space-y-1">
+                    <span className="text-zinc-300 font-semibold">Validade (dias)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={3650}
+                      value={grantDays}
+                      onChange={(e) => setGrantDays(parseInt(e.target.value, 10) || 30)}
+                      className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                    />
+                  </label>
+
+                  <label className="space-y-1 sm:col-span-2 lg:col-span-3">
+                    <span className="text-zinc-300 font-semibold">Observação (opcional)</span>
+                    <input
+                      type="text"
+                      value={grantNotes}
+                      onChange={(e) => setGrantNotes(e.target.value)}
+                      placeholder="Ex: Teste interno Admin ou cortesia especial"
+                      className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={grantBusy}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+                  >
+                    {grantBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Crown className="w-3.5 h-3.5" />
+                    )}
+                    <span>Ativar Assinatura Manual</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </CollapsibleDrawer>
+
+      {/* GAVETA 2 (FECHADA POR PADRÃO): PREÇOS DOS PLANOS & MODO ANUAL */}
+      <CollapsibleDrawer
+        defaultOpen={false}
+        title="Preços dos Planos & Assinatura Anual (12 meses)"
+        subtitle="Atualize os valores da Home, /acervo, /planos e checkout do Mercado Pago."
+        icon={<CreditCard className="w-4 h-4" />}
+        badge={
           <span
             className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
               annualEnabledDraft
@@ -727,10 +1370,11 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
                 : 'bg-zinc-800 border-zinc-700 text-zinc-300'
             }`}
           >
-            Anual: {annualEnabledDraft ? 'Ativo no site' : 'Desativado'}
+            Ess. R$ {priceInputsMonthly.essencial} • Anual:{' '}
+            {annualEnabledDraft ? 'Ativo' : 'Desativado'}
           </span>
-        </div>
-
+        }
+      >
         <form onSubmit={handleSavePlanPrices} className="p-4 sm:p-5 space-y-5 text-xs">
           {pricesFeedback && (
             <div
@@ -857,36 +1501,43 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
             </>
           )}
         </form>
-      </section>
+      </CollapsibleDrawer>
 
-      {/* BLOCO 1: MAPA DE PASTAS DO DRIVE (acervo_pastas) */}
-      <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400">
-              1. Mapa de Pastas do Google Drive (acervo_pastas)
-            </h3>
-            <p className="text-[11px] text-zinc-400 mt-0.5">
-              {filledCount} de {pastas.length || 15} combinações configuradas. Cole o ID ou a URL
-              completa da pasta do Drive — o ID é extraído automaticamente.
-            </p>
-          </div>
+      {/* GAVETA 3 (FECHADA POR PADRÃO + SUB-GAVETAS FECHADAS): MAPA DE PASTAS DO DRIVE */}
+      <CollapsibleDrawer
+        defaultOpen={false}
+        title="Mapa de Pastas do Google Drive (Protegido)"
+        subtitle="Recolhido por padrão para evitar cliques acidentais nos IDs das pastas."
+        icon={<FolderOpen className="w-4 h-4" />}
+        badge={
+          <span
+            className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+              filledCount >= 15 && masterFolderConfigured
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+            }`}
+          >
+            {filledCount}/{pastas.length || 15} OK • Master{' '}
+            {masterFolderConfigured ? 'OK' : 'Pend.'}
+          </span>
+        }
+        headerRight={
           <button
             type="button"
             disabled={savingPastas || loadingPastas || pastas.length === 0}
             onClick={() => void handleSavePastas()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold shadow-md disabled:opacity-50 active:scale-[0.97] transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-[11px] font-extrabold shadow-md disabled:opacity-50 active:scale-[0.97] transition"
           >
             {savingPastas ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Save className="w-3.5 h-3.5" />
             )}
-            <span>Salvar Mapa de Pastas</span>
+            <span>Salvar Pastas</span>
           </button>
-        </div>
-
-        <div className="p-4 sm:p-5 space-y-5">
+        }
+      >
+        <div className="p-4 sm:p-5 space-y-3">
           {pastasFeedback && (
             <div
               className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
@@ -914,753 +1565,385 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
               Nenhuma linha encontrada em <code className="text-zinc-200">acervo_pastas</code>.
             </div>
           ) : (
-            <>
-              {/* Pasta Única do Plano Master */}
-              <div className="p-4 rounded-2xl bg-studio-950 border border-sax-500/40 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h4 className="text-xs font-extrabold text-sax-300 flex items-center gap-1.5">
-                      <Crown className="w-3.5 h-3.5 text-sax-400" />
-                      <span>Pasta Única do Plano Master (1 botão no app e 1 link no e-mail)</span>
-                    </h4>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      Armazenada em <code className="text-zinc-200">app_settings.acervo_master_pasta</code>{' '}
-                      (invisível ao público; restrita a <code className="text-zinc-200">service_role</code>).
-                    </p>
+            <div className="space-y-2.5">
+              {/* Sub-gaveta: Pasta Única Master (fechada por padrão) */}
+              <div className="rounded-xl bg-studio-950 border border-sax-500/40 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => togglePackDrawer('master')}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-zinc-900/60 transition"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ChevronDown
+                      className={`w-4 h-4 text-sax-400 shrink-0 transition-transform duration-200 ${
+                        openPackDrawers.master ? 'rotate-180' : ''
+                      }`}
+                    />
+                    <Crown className="w-3.5 h-3.5 text-sax-400 shrink-0" />
+                    <span className="text-xs font-extrabold text-sax-300 truncate">
+                      Pasta Única — Plano Master (1 botão no app e 1 link no e-mail)
+                    </span>
                   </div>
-                  <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={masterPasta.active}
-                      onChange={(e) =>
-                        setMasterPasta((prev) => ({ ...prev, active: e.target.checked }))
-                      }
-                      className="accent-[#D97706] w-4 h-4"
-                    />
-                    <span>Ativa</span>
-                  </label>
-                </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                      masterFolderConfigured
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                    }`}
+                  >
+                    {masterFolderConfigured ? 'OK' : 'Pendente'}
+                  </span>
+                </button>
+                {openPackDrawers.master && (
+                  <div className="p-4 border-t border-zinc-800 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] text-zinc-400">
+                        Armazenada em{' '}
+                        <code className="text-zinc-200">app_settings.acervo_master_pasta</code>{' '}
+                        (invisível ao público; restrita a{' '}
+                        <code className="text-zinc-200">service_role</code>).
+                      </p>
+                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={masterPasta.active}
+                          onChange={(e) =>
+                            setMasterPasta((prev) => ({ ...prev, active: e.target.checked }))
+                          }
+                          className="accent-[#D97706] w-4 h-4"
+                        />
+                        <span>Ativa</span>
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                      <input
+                        type="text"
+                        value={masterPasta.label}
+                        onChange={(e) =>
+                          setMasterPasta((prev) => ({ ...prev, label: e.target.value }))
+                        }
+                        placeholder="Nome exibido no botão"
+                        className="px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-white"
+                      />
+                      <input
+                        type="text"
+                        value={masterPasta.drive_folder_id}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setMasterPasta((prev) => ({
+                            ...prev,
+                            drive_folder_id: val.includes('drive.google.com')
+                              ? extractDriveFolderId(val)
+                              : val,
+                            drive_folder_url: val.includes('drive.google.com')
+                              ? val.trim()
+                              : prev.drive_folder_url,
+                          }));
+                        }}
+                        placeholder="ID da pasta Master no Drive"
+                        className="px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-white font-mono text-[11px]"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={masterPasta.drive_folder_url || ''}
+                          onChange={(e) =>
+                            setMasterPasta((prev) => ({
+                              ...prev,
+                              drive_folder_url: e.target.value,
+                            }))
+                          }
+                          placeholder="URL completa da pasta Master"
+                          className="w-full px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-zinc-200 text-[11px]"
+                        />
+                        {masterPasta.drive_folder_url && (
+                          <a
+                            href={masterPasta.drive_folder_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Abrir pasta Master no Drive"
+                            className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sax-300 shrink-0"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
-                  <input
-                    type="text"
-                    value={masterPasta.label}
-                    onChange={(e) =>
-                      setMasterPasta((prev) => ({ ...prev, label: e.target.value }))
-                    }
-                    placeholder="Nome exibido no botão"
-                    className="px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-white"
-                  />
-                  <input
-                    type="text"
-                    value={masterPasta.drive_folder_id}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setMasterPasta((prev) => ({
-                        ...prev,
-                        drive_folder_id: val.includes('drive.google.com')
-                          ? extractDriveFolderId(val)
-                          : val,
-                        drive_folder_url: val.includes('drive.google.com')
-                          ? val.trim()
-                          : prev.drive_folder_url,
-                      }));
-                    }}
-                    placeholder="ID da pasta Master no Drive"
-                    className="px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-white font-mono text-[11px]"
-                  />
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={masterPasta.drive_folder_url || ''}
-                      onChange={(e) =>
-                        setMasterPasta((prev) => ({
-                          ...prev,
-                          drive_folder_url: e.target.value,
-                        }))
-                      }
-                      placeholder="URL completa da pasta Master"
-                      className="w-full px-3 py-2 rounded-lg bg-studio-900 border border-zinc-700 text-zinc-200 text-[11px]"
-                    />
-                    {masterPasta.drive_folder_url && (
-                      <a
-                        href={masterPasta.drive_folder_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Abrir pasta Master no Drive"
-                        className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sax-300 shrink-0"
+              {/* 3 Sub-gavetas retráteis: Harpa Cristã, Coleção Gospel, Repertório Geral (todas fechadas por padrão) */}
+              {groupedPastas.map(({ pack, rows }) => {
+                const isOpen = Boolean(openPackDrawers[pack.slug]);
+                const packFilledCount = rows.filter(
+                  (p) =>
+                    isDriveFolderIdFilled(p.drive_folder_id) ||
+                    Boolean(p.drive_folder_url?.trim())
+                ).length;
+                return (
+                  <div
+                    key={pack.slug}
+                    className="rounded-xl bg-studio-950 border border-zinc-800 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => togglePackDrawer(pack.slug)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-zinc-900/60 transition"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <ChevronDown
+                          className={`w-4 h-4 text-sax-400 shrink-0 transition-transform duration-200 ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                        <span className="w-2 h-2 rounded-full bg-sax-400 shrink-0" />
+                        <span className="text-xs font-extrabold text-zinc-100 truncate">
+                          {pack.name}
+                        </span>
+                        <span className="text-[11px] font-normal text-zinc-400 hidden sm:inline">
+                          ({rows.length} pastas)
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                          packFilledCount === rows.length && rows.length > 0
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                        }`}
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+                        {packFilledCount}/{rows.length} OK
+                      </span>
+                    </button>
+
+                    {isOpen && (
+                      <div className="overflow-x-auto border-t border-zinc-800">
+                        <table className="w-full text-xs text-left min-w-[760px]">
+                          <thead className="bg-studio-900 text-zinc-400">
+                            <tr>
+                              <th className="px-3 py-2 w-[210px]">Pasta</th>
+                              <th className="px-3 py-2">drive_folder_id</th>
+                              <th className="px-3 py-2">drive_folder_url (opcional)</th>
+                              <th className="px-3 py-2 w-[90px] text-center">Status</th>
+                              <th className="px-3 py-2 w-[70px] text-center">Ativa</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-zinc-800/80">
+                            {rows.map((p) => {
+                              const configured =
+                                isDriveFolderIdFilled(p.drive_folder_id) ||
+                                Boolean(p.drive_folder_url?.trim());
+                              return (
+                                <tr key={p.id} className="hover:bg-zinc-900/40">
+                                  <td className="px-3 py-2">
+                                    <p className="font-bold text-white">{p.label}</p>
+                                    <p className="text-[10px] font-mono text-zinc-500">
+                                      {p.pack_slug} / {p.tuning_slug}
+                                    </p>
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <input
+                                      type="text"
+                                      value={p.drive_folder_id}
+                                      onChange={(e) =>
+                                        handlePastaFieldChange(
+                                          p.id,
+                                          'drive_folder_id',
+                                          e.target.value
+                                        )
+                                      }
+                                      placeholder="PREENCHER_ID_DA_PASTA"
+                                      className="w-full px-2.5 py-1.5 rounded-lg bg-studio-900 border border-zinc-700 text-white font-mono text-[11px] focus:outline-none focus:border-sax-500"
+                                    />
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={p.drive_folder_url || ''}
+                                        onChange={(e) =>
+                                          handlePastaFieldChange(
+                                            p.id,
+                                            'drive_folder_url',
+                                            e.target.value
+                                          )
+                                        }
+                                        placeholder="Gerado automaticamente pelo ID"
+                                        className="w-full px-2.5 py-1.5 rounded-lg bg-studio-900 border border-zinc-700 text-zinc-200 text-[11px] focus:outline-none focus:border-sax-500"
+                                      />
+                                      {p.drive_folder_url && (
+                                        <a
+                                          href={p.drive_folder_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          title="Abrir pasta no Drive"
+                                          className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sax-300 shrink-0"
+                                        >
+                                          <ExternalLink className="w-3.5 h-3.5" />
+                                        </a>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2 text-center">
+                                    <span
+                                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                        configured
+                                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                          : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                                      }`}
+                                    >
+                                      {configured ? 'OK' : 'Pendente'}
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-2 text-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={p.active}
+                                      onChange={(e) =>
+                                        handlePastaFieldChange(
+                                          p.id,
+                                          'active',
+                                          e.target.checked
+                                        )
+                                      }
+                                      className="accent-[#D97706] w-4 h-4 cursor-pointer"
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     )}
                   </div>
-                </div>
-              </div>
-
-              {groupedPastas.map(({ pack, rows }) => (
-              <div key={pack.slug} className="space-y-2">
-                <h4 className="text-xs font-extrabold text-zinc-200 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-sax-400" />
-                  <span>{pack.name}</span>
-                  <span className="text-[11px] font-normal text-zinc-400">
-                    ({rows.length} combinações)
-                  </span>
-                </h4>
-                <div className="overflow-x-auto rounded-xl border border-zinc-800">
-                  <table className="w-full text-xs text-left min-w-[760px]">
-                    <thead className="bg-studio-950 text-zinc-400">
-                      <tr>
-                        <th className="px-3 py-2 w-[210px]">Pasta</th>
-                        <th className="px-3 py-2">drive_folder_id</th>
-                        <th className="px-3 py-2">drive_folder_url (opcional)</th>
-                        <th className="px-3 py-2 w-[90px] text-center">Status</th>
-                        <th className="px-3 py-2 w-[70px] text-center">Ativa</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-800/80">
-                      {rows.map((p) => {
-                        const configured =
-                          isDriveFolderIdFilled(p.drive_folder_id) ||
-                          Boolean(p.drive_folder_url?.trim());
-                        return (
-                          <tr key={p.id} className="hover:bg-zinc-900/40">
-                            <td className="px-3 py-2">
-                              <p className="font-bold text-white">{p.label}</p>
-                              <p className="text-[10px] font-mono text-zinc-500">
-                                {p.pack_slug} / {p.tuning_slug}
-                              </p>
-                            </td>
-                            <td className="px-3 py-2">
-                              <input
-                                type="text"
-                                value={p.drive_folder_id}
-                                onChange={(e) =>
-                                  handlePastaFieldChange(
-                                    p.id,
-                                    'drive_folder_id',
-                                    e.target.value
-                                  )
-                                }
-                                placeholder="PREENCHER_ID_DA_PASTA"
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-studio-950 border border-zinc-700 text-white font-mono text-[11px] focus:outline-none focus:border-sax-500"
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="text"
-                                  value={p.drive_folder_url || ''}
-                                  onChange={(e) =>
-                                    handlePastaFieldChange(
-                                      p.id,
-                                      'drive_folder_url',
-                                      e.target.value
-                                    )
-                                  }
-                                  placeholder="Gerado automaticamente pelo ID"
-                                  className="w-full px-2.5 py-1.5 rounded-lg bg-studio-950 border border-zinc-700 text-zinc-200 text-[11px] focus:outline-none focus:border-sax-500"
-                                />
-                                {p.drive_folder_url && (
-                                  <a
-                                    href={p.drive_folder_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    title="Abrir pasta no Drive"
-                                    className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sax-300 shrink-0"
-                                  >
-                                    <ExternalLink className="w-3.5 h-3.5" />
-                                  </a>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2 text-center">
-                              <span
-                                className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                  configured
-                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                                    : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                                }`}
-                              >
-                                {configured ? 'OK' : 'Pendente'}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2 text-center">
-                              <input
-                                type="checkbox"
-                                checked={p.active}
-                                onChange={(e) =>
-                                  handlePastaFieldChange(
-                                    p.id,
-                                    'active',
-                                    e.target.checked
-                                  )
-                                }
-                                className="accent-[#D97706] w-4 h-4 cursor-pointer"
-                              />
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
-            </>
+                );
+              })}
+            </div>
           )}
         </div>
-      </section>
+      </CollapsibleDrawer>
 
-      {/* BLOCO 2: ASSINATURAS (assinaturas_acervo) + LOGS (acervo_drive_sync_logs) */}
-      <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400">
-              2. Assinaturas (assinaturas_acervo) &amp; Logs de Sincronização
-            </h3>
-            <p className="text-[11px] text-zinc-400 mt-0.5">
-              Conceda assinaturas manuais para testes, filtre por status, encerre/revogue acessos e
-              acompanhe os últimos logs do Google Drive.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={triggeringSync}
-              onClick={() => void handleTriggerDriveSync()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
-            >
-              {triggeringSync ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="w-3.5 h-3.5" />
-              )}
-              <span>Sincronizar Google Drive agora</span>
-            </button>
-            <button
-              type="button"
-              disabled={checkingExpirations}
-              onClick={() => void handleCheckExpirations()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sax-300 border border-sax-500/40 text-xs font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
-            >
-              {checkingExpirations ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Clock className="w-3.5 h-3.5" />
-              )}
-              <span>Verificar vencimentos agora</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="p-4 sm:p-5 space-y-6">
-          {/* Status das variáveis de ambiente da ponte Google Apps Script (sem revelar valores) */}
-          <div className="p-3.5 rounded-2xl bg-studio-950 border border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-zinc-300">
-              Ponte Google Apps Script (Coolify):
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                  syncEnvStatus.hasSyncUrl
-                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                    : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                }`}
-              >
-                APPS_SCRIPT_SYNC_URL: {syncEnvStatus.hasSyncUrl ? 'Configurada' : 'Ausente'}
-              </span>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                  syncEnvStatus.hasSyncSecret
-                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                    : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                }`}
-              >
-                APPS_SCRIPT_SECRET: {syncEnvStatus.hasSyncSecret ? 'Configurada' : 'Ausente'}
-              </span>
-            </div>
-          </div>
-
-          {syncFeedback && (
-            <div
-              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                syncFeedback.type === 'ok'
-                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
-                  : 'bg-amber-950/60 border-amber-500/40 text-amber-200'
-              }`}
-            >
-              {syncFeedback.type === 'ok' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              )}
-              <span>{syncFeedback.text}</span>
-            </div>
-          )}
-          {expirationSummary && (
-            <div
-              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                expirationSummary.type === 'ok'
-                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
-                  : 'bg-red-950/60 border-red-500/40 text-red-200'
-              }`}
-            >
-              {expirationSummary.type === 'ok' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              )}
-              <span>{expirationSummary.text}</span>
-            </div>
-          )}
-          {subFeedback && (
-            <div
-              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                subFeedback.type === 'ok'
-                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
-                  : 'bg-red-950/60 border-red-500/40 text-red-200'
-              }`}
-            >
-              {subFeedback.type === 'ok' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              )}
-              <span>{subFeedback.text}</span>
-            </div>
-          )}
-
-          {/* Formulário rápido para conceder/testar assinatura manual */}
-          <form
-            onSubmit={handleGrantManual}
-            className="p-4 rounded-2xl bg-studio-950 border border-sax-500/30 space-y-3 text-xs"
+      {/* GAVETA 4 (FECHADA POR PADRÃO): LOGS DE SINCRONIZAÇÃO */}
+      <CollapsibleDrawer
+        defaultOpen={false}
+        title="Logs de Sincronização do Google Drive"
+        subtitle="Últimos 30 registros de grant/revoke enviados pelo Google Apps Script."
+        icon={<Clock className="w-4 h-4" />}
+        badge={
+          <span
+            className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+              errorLogsCount > 0
+                ? 'bg-red-500/15 border-red-500/40 text-red-300'
+                : 'bg-zinc-800 border-zinc-700 text-zinc-300'
+            }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-extrabold text-sax-300 flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4" />
-                <span>Conceder / Testar Assinatura Manual</span>
-              </span>
+            {logs.length} log(s){errorLogsCount > 0 ? ` • ${errorLogsCount} erro(s)` : ''}
+          </span>
+        }
+      >
+        <div className="p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 text-[11px]">
+            {(['all', 'ok', 'skipped_whitelist', 'error'] as const).map((f) => (
               <button
+                key={f}
                 type="button"
-                onClick={() => {
-                  setGrantEmail(adminEmail);
-                  if (adminEmail.toLowerCase().endsWith('@gmail.com')) {
-                    setGrantDriveEmail(adminEmail.toLowerCase());
-                  }
-                }}
-                className="text-[11px] font-bold text-sax-400 hover:underline"
+                onClick={() => setLogResultFilter(f)}
+                className={`px-2.5 py-0.5 rounded-lg font-bold border transition ${
+                  logResultFilter === f
+                    ? 'bg-[#D97706] text-studio-950 border-sax-400'
+                    : 'bg-studio-950 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
+                }`}
               >
-                Usar meu e-mail Admin
+                {f === 'all' ? 'Todos' : f}
               </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <label className="space-y-1">
-                <span className="text-zinc-300 font-semibold">E-mail da conta no app</span>
-                <input
-                  type="email"
-                  required
-                  value={grantEmail}
-                  onChange={(e) => setGrantEmail(e.target.value)}
-                  placeholder="usuario@exemplo.com"
-                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-zinc-300 font-semibold">
-                  E-mail Google (Google Drive)
-                </span>
-                <input
-                  type="email"
-                  required
-                  value={grantDriveEmail}
-                  onChange={(e) => setGrantDriveEmail(e.target.value)}
-                  placeholder="conta@gmail.com"
-                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-zinc-300 font-semibold">Plano</span>
-                <select
-                  value={grantPlanSlug}
-                  onChange={(e) => setGrantPlanSlug(e.target.value as AcervoPlanSlug)}
-                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
-                >
-                  {(plans.length > 0
-                    ? plans
-                    : [
-                        { slug: 'essencial', name: 'Essencial', price_cents: 1990 },
-                        { slug: 'completo', name: 'Completo', price_cents: 2990 },
-                        { slug: 'master', name: 'Master', price_cents: 4490 },
-                      ]
-                  ).map((p) => (
-                    <option key={p.slug} value={p.slug}>
-                      {p.name} ({formatCentsToBRL(p.price_cents)}/mês)
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {grantPlanSlug !== 'master' && (
-                <label className="space-y-1">
-                  <span className="text-zinc-300 font-semibold">Pacote</span>
-                  <select
-                    value={grantPack}
-                    onChange={(e) => setGrantPack(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
-                  >
-                    {ACERVO_PACKS.map((pk) => (
-                      <option key={pk.slug} value={pk.slug}>
-                        {pk.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {grantPlanSlug === 'essencial' && (
-                <label className="space-y-1">
-                  <span className="text-zinc-300 font-semibold">Afinação</span>
-                  <select
-                    value={grantTuning}
-                    onChange={(e) => setGrantTuning(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
-                  >
-                    {ACERVO_BASE_TUNINGS.map((tn) => (
-                      <option key={tn.slug} value={tn.slug}>
-                        {tn.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              <label className="space-y-1">
-                <span className="text-zinc-300 font-semibold">Validade (dias)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={3650}
-                  value={grantDays}
-                  onChange={(e) => setGrantDays(parseInt(e.target.value, 10) || 30)}
-                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
-                />
-              </label>
-
-              <label className="space-y-1 sm:col-span-2 lg:col-span-3">
-                <span className="text-zinc-300 font-semibold">Observação (opcional)</span>
-                <input
-                  type="text"
-                  value={grantNotes}
-                  onChange={(e) => setGrantNotes(e.target.value)}
-                  placeholder="Ex: Teste interno Admin ou cortesia especial"
-                  className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white"
-                />
-              </label>
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={grantBusy}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
-              >
-                {grantBusy ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Crown className="w-3.5 h-3.5" />
-                )}
-                <span>Ativar Assinatura de Teste</span>
-              </button>
-            </div>
-          </form>
-
-          {/* Filtros e listagem de assinaturas */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                'all',
-                'active',
-                'past_due',
-                'pending_payment',
-                'canceled',
-                'expired',
-                'revoked',
-              ].map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 rounded-lg font-bold border transition ${
-                    statusFilter === st
-                      ? 'bg-[#D97706] text-studio-950 border-sax-400'
-                      : 'bg-studio-950 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
-                  }`}
-                >
-                  {st === 'all' ? 'Todos' : st}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={subQuery}
-                  onChange={(e) => setSubQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void loadSubscriptions(statusFilter, subQuery);
-                  }}
-                  placeholder="Buscar e-mail..."
-                  className="pl-8 pr-2.5 py-1.5 rounded-lg bg-studio-950 border border-zinc-700 text-white text-xs"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => void loadSubscriptions(statusFilter, subQuery)}
-                className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-bold border border-zinc-700"
-              >
-                Filtrar
-              </button>
-            </div>
+            ))}
           </div>
-
-          <div className="overflow-x-auto rounded-xl border border-zinc-800">
-            <table className="w-full text-xs text-left min-w-[820px]">
-              <thead className="bg-studio-950 text-zinc-400">
+          <div className="overflow-x-auto max-h-[300px] overflow-y-auto rounded-xl border border-zinc-800">
+            <table className="w-full text-xs text-left min-w-[680px]">
+              <thead className="bg-studio-950 text-zinc-400 sticky top-0">
                 <tr>
-                  <th className="px-3 py-2.5">Assinante / Drive</th>
-                  <th className="px-3 py-2.5">Plano &amp; Seleção</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5">Sync Drive</th>
-                  <th className="px-3 py-2.5">Validade</th>
-                  <th className="px-3 py-2.5 text-right">Ações</th>
+                  <th className="px-3 py-2">Ação</th>
+                  <th className="px-3 py-2">E-mail Google</th>
+                  <th className="px-3 py-2">Pasta ID</th>
+                  <th className="px-3 py-2">Resultado</th>
+                  <th className="px-3 py-2">Detalhes</th>
+                  <th className="px-3 py-2">Data</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
-                {loadingSubs ? (
+              <tbody className="divide-y divide-zinc-800/70">
+                {filteredLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-zinc-400">
-                      <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
-                      Carregando assinaturas...
-                    </td>
-                  </tr>
-                ) : subscriptions.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-zinc-500">
-                      Nenhuma assinatura encontrada para este filtro.
+                    <td colSpan={6} className="px-3 py-6 text-center text-zinc-500">
+                      {logs.length === 0
+                        ? 'Nenhum log registrado ainda.'
+                        : 'Nenhum log encontrado para este filtro.'}
                     </td>
                   </tr>
                 ) : (
-                  subscriptions.map((sub) => {
-                    const busy = actionSubId === sub.id;
-                    const hasSyncError = sub.drive_sync_status === 'error';
-                    return (
-                      <tr
-                        key={sub.id}
-                        className={
-                          hasSyncError
-                            ? 'bg-red-950/30 hover:bg-red-950/45'
-                            : 'hover:bg-zinc-900/40'
-                        }
-                      >
-                        <td className="px-3 py-2.5">
-                          <p className="font-bold text-white">
-                            {sub.user_name || sub.user_email || sub.user_id.slice(0, 8)}
-                          </p>
-                          <p className="text-[11px] text-zinc-400">{sub.user_email}</p>
-                          <p className="text-[11px] font-mono text-sax-300">
-                            Drive: {sub.google_drive_email}
-                          </p>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <p className="font-extrabold text-zinc-100">
-                            {sub.plan?.name || sub.selected_pack}
-                          </p>
-                          <p className="text-[11px] text-zinc-400">
-                            {getPackLabel(sub.selected_pack)} •{' '}
-                            {getTuningLabel(sub.selected_tuning)}
-                          </p>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                              STATUS_BADGE_MAP[sub.status] ||
-                              'bg-zinc-800 text-zinc-300 border-zinc-700'
-                            }`}
-                          >
-                            {sub.status}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 max-w-[220px]">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                              SYNC_BADGE_MAP[sub.drive_sync_status] ||
-                              'bg-zinc-800 text-zinc-300 border-zinc-700'
-                            }`}
-                          >
-                            {sub.drive_sync_status}
-                          </span>
-                          {hasSyncError && sub.drive_sync_error && (
-                            <p
-                              className="text-[10px] text-red-300 mt-1 break-words leading-snug"
-                              title={sub.drive_sync_error}
-                            >
-                              {sub.drive_sync_error}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-zinc-300 whitespace-nowrap">
-                          {sub.current_period_end
-                            ? new Date(sub.current_period_end).toLocaleDateString('pt-BR')
-                            : '—'}
-                          {sub.status === 'past_due' && sub.grace_until && (
-                            <p className="text-[10px] text-amber-300">
-                              Tolerância até{' '}
-                              {new Date(sub.grace_until).toLocaleDateString('pt-BR')}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            {sub.status !== 'expired' && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleUpdateSubStatus(sub.id, 'expired')}
-                                className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-600 text-[11px] font-bold disabled:opacity-50"
-                              >
-                                Marcar expired
-                              </button>
-                            )}
-                            {sub.status !== 'revoked' && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleUpdateSubStatus(sub.id, 'revoked')}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-500/40 text-red-200 text-[11px] font-bold disabled:opacity-50"
-                              >
-                                <Ban className="w-3 h-3" />
-                                <span>Revogar</span>
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  filteredLogs.map((log) => (
+                    <tr
+                      key={log.id}
+                      className={
+                        log.result === 'error'
+                          ? 'bg-red-950/25 hover:bg-red-950/40'
+                          : 'hover:bg-zinc-900/40'
+                      }
+                    >
+                      <td className="px-3 py-2 font-mono font-bold text-sax-300">
+                        {log.action}
+                      </td>
+                      <td className="px-3 py-2 font-mono">{log.google_drive_email}</td>
+                      <td className="px-3 py-2 font-mono text-zinc-400">
+                        {log.drive_folder_id}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            log.result === 'ok'
+                              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                              : log.result === 'skipped_whitelist'
+                              ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+                              : 'bg-red-500/15 border-red-500/35 text-red-300'
+                          }`}
+                        >
+                          {log.result}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-zinc-400 truncate max-w-[240px]">
+                        {log.details || '—'}
+                      </td>
+                      <td className="px-3 py-2 text-zinc-400 whitespace-nowrap">
+                        {new Date(log.created_at).toLocaleString('pt-BR')}
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
           </div>
-
-          {/* Logs recentes de sincronização do Drive (últimos 30 com filtro) */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-extrabold text-zinc-200 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-sax-400" />
-                <span>Últimos 30 Logs de Sincronização (acervo_drive_sync_logs)</span>
-              </h4>
-              <div className="flex items-center gap-1.5 text-[11px]">
-                {(['all', 'ok', 'skipped_whitelist', 'error'] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setLogResultFilter(f)}
-                    className={`px-2.5 py-0.5 rounded-lg font-bold border transition ${
-                      logResultFilter === f
-                        ? 'bg-[#D97706] text-studio-950 border-sax-400'
-                        : 'bg-studio-950 text-zinc-300 border-zinc-700 hover:bg-zinc-800'
-                    }`}
-                  >
-                    {f === 'all' ? 'Todos' : f}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="overflow-x-auto max-h-[280px] overflow-y-auto rounded-xl border border-zinc-800">
-              <table className="w-full text-xs text-left min-w-[680px]">
-                <thead className="bg-studio-950 text-zinc-400 sticky top-0">
-                  <tr>
-                    <th className="px-3 py-2">Ação</th>
-                    <th className="px-3 py-2">E-mail Google</th>
-                    <th className="px-3 py-2">Pasta ID</th>
-                    <th className="px-3 py-2">Resultado</th>
-                    <th className="px-3 py-2">Detalhes</th>
-                    <th className="px-3 py-2">Data</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-800/70">
-                  {filteredLogs.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-3 py-6 text-center text-zinc-500">
-                        {logs.length === 0
-                          ? 'Nenhum log registrado ainda (ative o Apps Script da Etapa 3 para começar a sincronizar).'
-                          : 'Nenhum log encontrado para este filtro.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredLogs.map((log) => (
-                      <tr
-                        key={log.id}
-                        className={
-                          log.result === 'error'
-                            ? 'bg-red-950/25 hover:bg-red-950/40'
-                            : 'hover:bg-zinc-900/40'
-                        }
-                      >
-                        <td className="px-3 py-2 font-mono font-bold text-sax-300">
-                          {log.action}
-                        </td>
-                        <td className="px-3 py-2 font-mono">{log.google_drive_email}</td>
-                        <td className="px-3 py-2 font-mono text-zinc-400">
-                          {log.drive_folder_id}
-                        </td>
-                        <td className="px-3 py-2">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                              log.result === 'ok'
-                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                                : log.result === 'skipped_whitelist'
-                                ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
-                                : 'bg-red-500/15 border-red-500/35 text-red-300'
-                            }`}
-                          >
-                            {log.result}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2 text-zinc-400 truncate max-w-[240px]">
-                          {log.details || '—'}
-                        </td>
-                        <td className="px-3 py-2 text-zinc-400 whitespace-nowrap">
-                          {new Date(log.created_at).toLocaleString('pt-BR')}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
         </div>
-      </section>
+      </CollapsibleDrawer>
 
-      {/* BLOCO 3: CONFIGURAÇÕES DO ACERVO (acervo_config) */}
-      <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400 flex items-center gap-1.5">
-              <Sliders className="w-4 h-4" />
-              <span>3. Configurações Dinâmicas do Acervo (acervo_config)</span>
-            </h3>
-            <p className="text-[11px] text-zinc-400 mt-0.5">
-              Ao salvar, o cache em memória do servidor é invalidado imediatamente.
-            </p>
-          </div>
-        </div>
-
+      {/* GAVETA 5 (FECHADA POR PADRÃO): CONFIGURAÇÕES DO ACERVO (acervo_config) */}
+      <CollapsibleDrawer
+        defaultOpen={false}
+        title="Configurações Dinâmicas (acervo_config)"
+        subtitle="Tolerância de atraso, cooldown de trocas, Pix 30d e vídeo de apresentação da Home."
+        icon={<Sliders className="w-4 h-4" />}
+        badge={
+          <span
+            className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+              configForm.enabled
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-zinc-800 border-zinc-700 text-zinc-300'
+            }`}
+          >
+            Acervo: {configForm.enabled ? 'Ativo' : 'Off'} • Pix:{' '}
+            {configForm.pix_30d_enabled ? 'Ativo' : 'Off'}
+          </span>
+        }
+      >
         <form onSubmit={handleSaveConfig} className="p-4 sm:p-5 space-y-4 text-xs">
           {configFeedback && (
             <div
@@ -1821,40 +2104,37 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
             </>
           )}
         </form>
-      </section>
+      </CollapsibleDrawer>
 
-      {/* BLOCO 4: WHITELIST DE VITALÍCIOS & YOUTUBE (Vitalicios_Whitelist) */}
-      <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">
-        <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4" />
-              <span>4. Whitelist de Vitalícios &amp; YouTube (Vitalicios_Whitelist)</span>
-            </h3>
-            <p className="text-[11px] text-zinc-400 mt-0.5">
-              Consulte e adicione e-mails protegidos contra revogação automática (Membros Nível 3
-              do YouTube e clientes vitalícios da Yampi).
-            </p>
-          </div>
+      {/* GAVETA 6 (FECHADA POR PADRÃO): WHITELIST DE VITALÍCIOS & YOUTUBE */}
+      <CollapsibleDrawer
+        defaultOpen={false}
+        title="Whitelist de Vitalícios & YouTube (Vitalicios_Whitelist)"
+        subtitle="E-mails protegidos contra revogação automática (Membros Nível 3 e vitalícios da Yampi)."
+        icon={<ShieldCheck className="w-4 h-4" />}
+        badge={
+          whitelistLoaded ? (
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border bg-sky-500/15 border-sky-500/40 text-sky-300">
+              {whitelistEntries.length} e-mail(s)
+            </span>
+          ) : undefined
+        }
+        headerRight={
           <button
             type="button"
             disabled={loadingWhitelist}
             onClick={() => void loadWhitelist()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-[11px] font-extrabold disabled:opacity-50 active:scale-[0.97] transition"
           >
             {loadingWhitelist ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <RefreshCw className="w-3.5 h-3.5" />
             )}
-            <span>
-              {whitelistLoaded
-                ? 'Atualizar Whitelist da Planilha'
-                : 'Consultar Whitelist da Planilha'}
-            </span>
+            <span>{whitelistLoaded ? 'Atualizar Planilha' : 'Consultar Planilha'}</span>
           </button>
-        </div>
-
+        }
+      >
         <div className="p-4 sm:p-5 space-y-5 text-xs">
           {whitelistNotice && (
             <div
@@ -1971,8 +2251,8 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
                 {!whitelistLoaded ? (
                   <tr>
                     <td colSpan={3} className="px-3 py-6 text-center text-zinc-500">
-                      Clique em <strong>&ldquo;Consultar Whitelist da Planilha&rdquo;</strong>{' '}
-                      acima para carregar os e-mails diretamente do Google Sheets.
+                      Clique em <strong>&ldquo;Consultar Planilha&rdquo;</strong> acima para
+                      carregar os e-mails diretamente do Google Sheets.
                     </td>
                   </tr>
                 ) : filteredWhitelist.length === 0 ? (
@@ -1998,7 +2278,7 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
             </table>
           </div>
         </div>
-      </section>
+      </CollapsibleDrawer>
     </div>
   );
 }

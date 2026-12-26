@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  type AssinaturaAcervoWithPlan,
+  getBillingCycleFromNotes,
+  isAcervoSubscriptionEntitled,
+  isValidPlanSlug,
+} from '@/lib/acervo';
+import {
   ProfileRow,
   SingleUnlockRow,
   SubscriptionRow,
@@ -10,6 +16,40 @@ import { getServerSessionUser, isAdminEmail } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+function mapAcervoSubSummary(sub: AssinaturaAcervoWithPlan) {
+  const planSlug = isValidPlanSlug(sub.plan?.slug)
+    ? sub.plan.slug
+    : sub.selected_pack === 'master'
+    ? 'master'
+    : sub.selected_tuning === 'completo'
+    ? 'completo'
+    : 'essencial';
+  const planName =
+    sub.plan?.name ||
+    (planSlug === 'master'
+      ? 'Master'
+      : planSlug === 'completo'
+      ? 'Completo'
+      : 'Essencial');
+
+  return {
+    id: sub.id,
+    status: sub.status,
+    plan_name: planName,
+    plan_slug: planSlug,
+    selected_pack: sub.selected_pack,
+    selected_tuning: sub.selected_tuning,
+    payment_method: sub.payment_method,
+    billing_cycle: getBillingCycleFromNotes(sub.notes),
+    is_manual: !sub.mp_preapproval_id && !sub.mp_last_order_id,
+    google_drive_email: sub.google_drive_email,
+    drive_sync_status: sub.drive_sync_status,
+    current_period_start: sub.current_period_start,
+    current_period_end: sub.current_period_end,
+    created_at: sub.created_at,
+  };
+}
 
 export async function GET(req: NextRequest) {
   const user = await getServerSessionUser();
@@ -30,13 +70,14 @@ export async function GET(req: NextRequest) {
       : '';
 
     const profilesRes = await supabaseAdminFetch(
-      `/rest/v1/profiles?select=id,email,full_name,avatar_url,created_at,deleted_at&deleted_at=is.null${filter}&order=created_at.desc&limit=40`
+      `/rest/v1/profiles?select=id,email,full_name,avatar_url,created_at,deleted_at&deleted_at=is.null${filter}&order=created_at.desc&limit=100`
     );
 
     const profiles = profilesRes.ok ? ((await profilesRes.json()) as ProfileRow[]) : [];
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
 
-    const [subsRes, unlocksRes] = await Promise.all([
+    const [subsRes, unlocksRes, acervoSubsRes] = await Promise.all([
       supabaseAdminFetch(
         `/rest/v1/subscriptions?select=id,user_id,plan_type,status,current_period_end&status=eq.active&current_period_end=gt.${encodeURIComponent(
           nowIso
@@ -47,17 +88,36 @@ export async function GET(req: NextRequest) {
           nowIso
         )}`
       ),
+      supabaseAdminFetch(
+        '/rest/v1/assinaturas_acervo?select=*,plan:acervo_planos(*)&order=updated_at.desc&limit=500'
+      ),
     ]);
 
     const subs = subsRes.ok ? ((await subsRes.json()) as SubscriptionRow[]) : [];
     const unlocks = unlocksRes.ok ? ((await unlocksRes.json()) as SingleUnlockRow[]) : [];
+    const acervoSubs = acervoSubsRes.ok
+      ? ((await acervoSubsRes.json()) as AssinaturaAcervoWithPlan[])
+      : [];
 
-    const enriched = profiles.map((p) => ({
-      ...p,
-      isAdmin: isAdminEmail(p.email),
-      activeSubscription: subs.find((s) => s.user_id === p.id) || null,
-      activeSingleUnlocksCount: unlocks.filter((u) => u.user_id === p.id).length,
-    }));
+    const enriched = profiles.map((p) => {
+      const userAcervoSubs = acervoSubs.filter((a) => a.user_id === p.id);
+      const entitledAcervo =
+        userAcervoSubs.find((a) => isAcervoSubscriptionEntitled(a, nowMs)) || null;
+      const latestAcervo = !entitledAcervo ? userAcervoSubs[0] || null : null;
+
+      return {
+        ...p,
+        isAdmin: isAdminEmail(p.email),
+        activeSubscription: subs.find((s) => s.user_id === p.id) || null,
+        activeSingleUnlocksCount: unlocks.filter((u) => u.user_id === p.id).length,
+        activeAcervoSubscription: entitledAcervo
+          ? mapAcervoSubSummary(entitledAcervo)
+          : null,
+        latestAcervoSubscription: latestAcervo
+          ? mapAcervoSubSummary(latestAcervo)
+          : null,
+      };
+    });
 
     return NextResponse.json({ users: enriched });
   } catch (err: unknown) {

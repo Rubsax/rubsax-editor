@@ -1,5 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  type AcervoPlanSlug,
+  type AssinaturaAcervoWithPlan,
+  getAnnualPriceCents,
+  getBillingCycleFromNotes,
+  isAcervoSubscriptionEntitled,
+  isValidPlanSlug,
+} from '@/lib/acervo';
 import { getMuseScoreQueueStats } from '@/lib/mscore-queue';
+import { getAppSettings } from '@/lib/settings';
 import {
   PaymentRow,
   ProfileRow,
@@ -16,6 +25,32 @@ export const dynamic = 'force-dynamic';
 
 const PIX_EXPIRE_MS = 35 * 60 * 1000;
 const CARD_EXPIRE_MS = 24 * 60 * 60 * 1000;
+const RENEWAL_EVENT_MIN_AGE_MS = 15 * 24 * 60 * 60 * 1000;
+
+interface AcervoPaymentEventRow {
+  id: string;
+  assinatura_id: string | null;
+  event_type: string;
+  provider: string;
+  status: string;
+  processed_at: string;
+  mp_resource_id: string | null;
+}
+
+interface UnifiedTransaction {
+  id: string;
+  user_id: string;
+  user_email: string;
+  mp_payment_id?: string | null;
+  source: 'acervo' | 'transposer';
+  kind: string;
+  kind_label: string;
+  payment_method: 'pix' | 'card';
+  amount_brl: number;
+  status: string;
+  paid_at: string | null;
+  created_at: string;
+}
 
 function toSpDateKey(input: string | number | Date): string {
   try {
@@ -34,6 +69,20 @@ function formatDayLabel(dateKey: string): string {
   const parts = dateKey.split('-');
   if (parts.length !== 3) return dateKey;
   return `${parts[2]}/${parts[1]}`;
+}
+
+function resolvePlanSlug(sub: AssinaturaAcervoWithPlan): AcervoPlanSlug {
+  if (isValidPlanSlug(sub.plan?.slug)) return sub.plan.slug;
+  if (sub.selected_pack === 'master') return 'master';
+  if (sub.selected_tuning === 'completo') return 'completo';
+  return 'essencial';
+}
+
+function resolveTransposerKindLabel(kind: string): string {
+  if (kind === 'single_24h') return 'Transposer Avulso 24h (Pix)';
+  if (kind === 'monthly_pix') return 'Transposer Mensal (Pix)';
+  if (kind === 'monthly_card') return 'Transposer Mensal (Cartão)';
+  return `Transposer (${kind})`;
 }
 
 export async function GET(req: NextRequest) {
@@ -59,12 +108,23 @@ export async function GET(req: NextRequest) {
         revenueToday: 0,
         revenueMonth: 0,
         revenueTotal: 0,
+        transposerRevenueToday: 0,
+        transposerRevenueMonth: 0,
+        transposerRevenueTotal: 0,
+        acervoRevenueToday: 0,
+        acervoRevenueMonth: 0,
+        acervoRevenueTotal: 0,
+        acervoPaidCount: 0,
         singleRevenue: 0,
         monthlyRevenue: 0,
+        transposerMonthlyRevenue: 0,
         singleCount: 0,
         monthlyCount: 0,
+        transposerMonthlyCount: 0,
         totalAccounts: 0,
         activeSubscribers: 0,
+        activeTransposerSubscribers: 0,
+        activeAcervoSubscribers: 0,
         activeSingleUnlocks24h: 0,
         pdfsToday: 0,
         pdfsMonth: 0,
@@ -98,7 +158,16 @@ export async function GET(req: NextRequest) {
   const periodCutoffMs = periodDaysNum ? nowMs - periodDaysNum * 24 * 60 * 60 * 1000 : 0;
 
   try {
-    const [paymentsRes, profilesRes, subsRes, unlocksRes, usageRes] = await Promise.all([
+    const [
+      paymentsRes,
+      profilesRes,
+      subsRes,
+      unlocksRes,
+      usageRes,
+      acervoSubsRes,
+      acervoEventsRes,
+      appSettings,
+    ] = await Promise.all([
       supabaseAdminFetch(
         '/rest/v1/payments?select=id,user_id,mp_payment_id,kind,amount_brl,status,paid_at,created_at&order=created_at.desc&limit=2000'
       ),
@@ -114,6 +183,13 @@ export async function GET(req: NextRequest) {
       supabaseAdminFetch(
         '/rest/v1/usage_logs?select=id,user_id,action,file_hash,is_dev_mode,created_at&is_dev_mode=eq.false&order=created_at.desc&limit=2000'
       ),
+      supabaseAdminFetch(
+        '/rest/v1/assinaturas_acervo?select=*,plan:acervo_planos(*)&order=created_at.desc&limit=1000'
+      ),
+      supabaseAdminFetch(
+        '/rest/v1/eventos_pagamento_acervo?select=id,assinatura_id,event_type,provider,status,processed_at,mp_resource_id&provider=eq.mercadopago&status=eq.processed&order=processed_at.desc&limit=1000'
+      ),
+      getAppSettings(),
     ]);
 
     const payments = paymentsRes.ok ? ((await paymentsRes.json()) as PaymentRow[]) : [];
@@ -121,6 +197,12 @@ export async function GET(req: NextRequest) {
     const subs = subsRes.ok ? ((await subsRes.json()) as SubscriptionRow[]) : [];
     const unlocks = unlocksRes.ok ? ((await unlocksRes.json()) as SingleUnlockRow[]) : [];
     const usage = usageRes.ok ? ((await usageRes.json()) as UsageLogRow[]) : [];
+    const acervoSubs = acervoSubsRes.ok
+      ? ((await acervoSubsRes.json()) as AssinaturaAcervoWithPlan[])
+      : [];
+    const acervoEvents = acervoEventsRes.ok
+      ? ((await acervoEventsRes.json()) as AcervoPaymentEventRow[])
+      : [];
 
     const emailById = new Map<string, string>();
     for (const p of profiles) {
@@ -129,7 +211,7 @@ export async function GET(req: NextRequest) {
 
     // Identificar e expirar automaticamente transações pending vencidas (Pix 35 min / Cartão 24h)
     const stalePendingIds: string[] = [];
-    const normalizedPayments = payments.map((pay) => {
+    const transposerTransactions: UnifiedTransaction[] = payments.map((pay) => {
       let effectiveStatus = pay.status;
       if (pay.status === 'pending') {
         const ageMs = nowMs - new Date(pay.created_at).getTime();
@@ -140,9 +222,18 @@ export async function GET(req: NextRequest) {
         }
       }
       return {
-        ...pay,
-        status: effectiveStatus,
+        id: pay.id,
+        user_id: pay.user_id,
         user_email: emailById.get(pay.user_id) || pay.user_id,
+        mp_payment_id: pay.mp_payment_id,
+        source: 'transposer',
+        kind: pay.kind,
+        kind_label: resolveTransposerKindLabel(pay.kind),
+        payment_method: pay.kind === 'monthly_card' ? 'card' : 'pix',
+        amount_brl: Number(pay.amount_brl || 0),
+        status: effectiveStatus,
+        paid_at: pay.paid_at,
+        created_at: pay.created_at,
       };
     });
 
@@ -170,39 +261,182 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    let revenueToday = 0;
-    let revenueMonth = 0;
-    let revenueTotal = 0;
-    let singleRevenue = 0;
-    let monthlyRevenue = 0;
-    let singleCount = 0;
-    let monthlyCount = 0;
+    // Construir transações reais do Acervo (exclui ativações manuais/testes sem MP ID
+    // e nunca duplica os 2 webhooks iniciais disparados em paralelo pelo Mercado Pago)
+    const eventsBySubId = new Map<string, AcervoPaymentEventRow[]>();
+    for (const ev of acervoEvents) {
+      if (!ev.assinatura_id) continue;
+      const list = eventsBySubId.get(ev.assinatura_id) || [];
+      list.push(ev);
+      eventsBySubId.set(ev.assinatura_id, list);
+    }
 
-    for (const pay of normalizedPayments) {
-      if (pay.status !== 'approved') continue;
-      const amount = Number(pay.amount_brl || 0);
-      const refDateKey = toSpDateKey(pay.paid_at || pay.created_at);
+    const acervoTransactions: UnifiedTransaction[] = [];
+    for (const sub of acervoSubs) {
+      const hasMpOrigin = Boolean(sub.mp_preapproval_id || sub.mp_last_order_id);
+      if (!hasMpOrigin) continue;
 
-      revenueTotal += amount;
-      if (refDateKey.startsWith(monthPrefix)) revenueMonth += amount;
-      if (refDateKey === todayKey) revenueToday += amount;
+      const planSlug = resolvePlanSlug(sub);
+      const planName =
+        sub.plan?.name ||
+        (planSlug === 'master'
+          ? 'Master'
+          : planSlug === 'completo'
+          ? 'Completo'
+          : 'Essencial');
+      const billingCycle = getBillingCycleFromNotes(sub.notes);
+      const isAnnual = billingCycle === 'annual';
+      const isPix = sub.payment_method === 'pix_30d';
+      const amountBrl = Number(
+        (
+          (isAnnual
+            ? getAnnualPriceCents(planSlug, appSettings.acervo_config)
+            : sub.plan?.price_cents || 0) / 100
+        ).toFixed(2)
+      );
+      const kindLabel = `Acervo ${planName} (${
+        isPix ? (isAnnual ? 'Pix Anual' : 'Pix 30d') : isAnnual ? 'Cartão Anual' : 'Cartão'
+      })`;
+      const userEmail = emailById.get(sub.user_id) || sub.google_drive_email || sub.user_id;
+      const mpId = isPix ? sub.mp_last_order_id : sub.mp_preapproval_id;
 
-      if (pay.kind === 'single_24h') {
-        singleRevenue += amount;
-        singleCount += 1;
-      } else {
-        monthlyRevenue += amount;
-        monthlyCount += 1;
+      if (sub.status === 'pending_payment') {
+        const ageMs = nowMs - new Date(sub.created_at).getTime();
+        const limitMs = isPix ? PIX_EXPIRE_MS : CARD_EXPIRE_MS;
+        acervoTransactions.push({
+          id: `acervo:${sub.id}`,
+          user_id: sub.user_id,
+          user_email: userEmail,
+          mp_payment_id: mpId,
+          source: 'acervo',
+          kind: isPix ? 'acervo_pix' : 'acervo_card',
+          kind_label: kindLabel,
+          payment_method: isPix ? 'pix' : 'card',
+          amount_brl: amountBrl,
+          status: ageMs > limitMs ? 'expired' : 'pending',
+          paid_at: null,
+          created_at: sub.created_at,
+        });
+        continue;
+      }
+
+      if (sub.current_period_start) {
+        acervoTransactions.push({
+          id: `acervo:${sub.id}:initial`,
+          user_id: sub.user_id,
+          user_email: userEmail,
+          mp_payment_id: mpId,
+          source: 'acervo',
+          kind: isPix ? 'acervo_pix' : 'acervo_card',
+          kind_label: kindLabel,
+          payment_method: isPix ? 'pix' : 'card',
+          amount_brl: amountBrl,
+          status: 'approved',
+          paid_at: sub.current_period_start,
+          created_at: sub.created_at,
+        });
+
+        // Renovações futuras de cartão recorrente (>15 dias após criação, deduplicadas por mês)
+        const subCreatedMs = new Date(sub.created_at).getTime();
+        const subEvents = eventsBySubId.get(sub.id) || [];
+        const seenRenewalMonths = new Set<string>();
+
+        for (const ev of subEvents) {
+          if (ev.event_type !== 'subscription_authorized_payment.paid') continue;
+          const evMs = new Date(ev.processed_at).getTime();
+          if (!Number.isFinite(evMs) || evMs - subCreatedMs <= RENEWAL_EVENT_MIN_AGE_MS) {
+            continue;
+          }
+          const monthKey = toSpDateKey(evMs).slice(0, 7);
+          if (seenRenewalMonths.has(monthKey)) continue;
+          seenRenewalMonths.add(monthKey);
+
+          acervoTransactions.push({
+            id: `acervo:${sub.id}:renewal:${monthKey}`,
+            user_id: sub.user_id,
+            user_email: userEmail,
+            mp_payment_id: ev.mp_resource_id || mpId,
+            source: 'acervo',
+            kind: 'acervo_card_renewal',
+            kind_label: `Renovação ${kindLabel}`,
+            payment_method: 'card',
+            amount_brl: amountBrl,
+            status: 'approved',
+            paid_at: ev.processed_at,
+            created_at: ev.processed_at,
+          });
+        }
       }
     }
 
+    const allUnifiedTransactions = [...transposerTransactions, ...acervoTransactions].sort(
+      (a, b) =>
+        new Date(b.paid_at || b.created_at).getTime() -
+        new Date(a.paid_at || a.created_at).getTime()
+    );
+
+    let transposerRevenueToday = 0;
+    let transposerRevenueMonth = 0;
+    let transposerRevenueTotal = 0;
+    let singleRevenue = 0;
+    let transposerMonthlyRevenue = 0;
+    let singleCount = 0;
+    let transposerMonthlyCount = 0;
+
+    let acervoRevenueToday = 0;
+    let acervoRevenueMonth = 0;
+    let acervoRevenueTotal = 0;
+    let acervoPaidCount = 0;
+
+    for (const tx of allUnifiedTransactions) {
+      if (tx.status !== 'approved') continue;
+      const amount = Number(tx.amount_brl || 0);
+      const refDateKey = toSpDateKey(tx.paid_at || tx.created_at);
+
+      if (tx.source === 'acervo') {
+        acervoRevenueTotal += amount;
+        acervoPaidCount += 1;
+        if (refDateKey.startsWith(monthPrefix)) acervoRevenueMonth += amount;
+        if (refDateKey === todayKey) acervoRevenueToday += amount;
+      } else {
+        transposerRevenueTotal += amount;
+        if (refDateKey.startsWith(monthPrefix)) transposerRevenueMonth += amount;
+        if (refDateKey === todayKey) transposerRevenueToday += amount;
+
+        if (tx.kind === 'single_24h') {
+          singleRevenue += amount;
+          singleCount += 1;
+        } else {
+          transposerMonthlyRevenue += amount;
+          transposerMonthlyCount += 1;
+        }
+      }
+    }
+
+    const revenueToday = transposerRevenueToday + acervoRevenueToday;
+    const revenueMonth = transposerRevenueMonth + acervoRevenueMonth;
+    const revenueTotal = transposerRevenueTotal + acervoRevenueTotal;
+    const monthlyRevenue = transposerMonthlyRevenue + acervoRevenueTotal;
+    const monthlyCount = transposerMonthlyCount + acervoPaidCount;
+
     const totalAccounts = profiles.filter((p) => !p.deleted_at).length;
-    const activeSubscribers = subs.filter(
+    const activeTransposerSubsList = subs.filter(
       (s) =>
         s.status === 'active' &&
         s.current_period_end &&
         new Date(s.current_period_end).getTime() > nowMs
-    ).length;
+    );
+    const activeAcervoSubsList = acervoSubs.filter((s) =>
+      isAcervoSubscriptionEntitled(s, nowMs)
+    );
+    const uniqueActiveUserIds = new Set<string>([
+      ...activeTransposerSubsList.map((s) => s.user_id),
+      ...activeAcervoSubsList.map((s) => s.user_id),
+    ]);
+    const activeTransposerSubscribers = activeTransposerSubsList.length;
+    const activeAcervoSubscribers = new Set(activeAcervoSubsList.map((s) => s.user_id)).size;
+    const activeSubscribers = uniqueActiveUserIds.size;
+
     const activeSingleUnlocks24h = unlocks.filter(
       (u) => u.status === 'approved' && u.expires_at && new Date(u.expires_at).getTime() > nowMs
     ).length;
@@ -228,9 +462,9 @@ export async function GET(req: NextRequest) {
     }
 
     // Filtrar transações e logs para o período selecionado
-    const periodTransactions = normalizedPayments.filter((pay) => {
+    const periodTransactions = allUnifiedTransactions.filter((tx) => {
       if (!periodCutoffMs) return true;
-      return new Date(pay.created_at).getTime() >= periodCutoffMs;
+      return new Date(tx.paid_at || tx.created_at).getTime() >= periodCutoffMs;
     });
 
     const periodUsage = usage
@@ -253,14 +487,14 @@ export async function GET(req: NextRequest) {
       cardApproved: 0,
     };
 
-    for (const pay of periodTransactions) {
-      if (pay.status === 'approved') {
+    for (const tx of periodTransactions) {
+      if (tx.status === 'approved') {
         txCounts.approved += 1;
-        if (pay.kind === 'monthly_card') txCounts.cardApproved += 1;
+        if (tx.payment_method === 'card') txCounts.cardApproved += 1;
         else txCounts.pixApproved += 1;
-      } else if (pay.status === 'pending') {
+      } else if (tx.status === 'pending') {
         txCounts.pending += 1;
-      } else if (pay.status === 'expired') {
+      } else if (tx.status === 'expired') {
         txCounts.expired += 1;
       } else {
         txCounts.rejected += 1;
@@ -301,15 +535,15 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    for (const pay of normalizedPayments) {
-      if (pay.status !== 'approved') continue;
-      const key = toSpDateKey(pay.paid_at || pay.created_at);
+    for (const tx of allUnifiedTransactions) {
+      if (tx.status !== 'approved') continue;
+      const key = toSpDateKey(tx.paid_at || tx.created_at);
       const bucket = dayBucketMap.get(key);
       if (!bucket) continue;
-      const amount = Number(pay.amount_brl || 0);
+      const amount = Number(tx.amount_brl || 0);
       bucket.totalRevenue += amount;
       bucket.approvedCount += 1;
-      if (pay.kind === 'single_24h') {
+      if (tx.source === 'transposer' && tx.kind === 'single_24h') {
         bucket.singleRevenue += amount;
       } else {
         bucket.monthlyRevenue += amount;
@@ -352,12 +586,23 @@ export async function GET(req: NextRequest) {
         revenueToday,
         revenueMonth,
         revenueTotal,
+        transposerRevenueToday,
+        transposerRevenueMonth,
+        transposerRevenueTotal,
+        acervoRevenueToday,
+        acervoRevenueMonth,
+        acervoRevenueTotal,
+        acervoPaidCount,
         singleRevenue,
         monthlyRevenue,
+        transposerMonthlyRevenue,
         singleCount,
         monthlyCount,
+        transposerMonthlyCount,
         totalAccounts,
         activeSubscribers,
+        activeTransposerSubscribers,
+        activeAcervoSubscribers,
         activeSingleUnlocks24h,
         pdfsToday,
         pdfsMonth,
