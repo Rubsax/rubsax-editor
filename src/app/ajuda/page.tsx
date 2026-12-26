@@ -47,6 +47,7 @@ export default async function AjudaPage() {
   const emailCooldownDays = acervoConfig.email_change_cooldown_days || 30;
   const selectionCooldownDays = acervoConfig.selection_change_cooldown_days || 30;
   const pixEnabled = acervoConfig.pix_30d_enabled !== false;
+  const annualEnabled = Boolean(acervoConfig.annual_enabled);
 
   const acervoFaqItems: HelpFaqItem[] = [
     {
@@ -93,7 +94,9 @@ export default async function AjudaPage() {
       category: '5. Cancelamento & Pagamento',
       question: `Como funcionam o cancelamento, a tolerância de ${graceDays} dias e o Pix 30 dias?`,
       answer: [
-        'Não há plano anual, fidelidade nem período de teste grátis (trial) no Acervo. Você pode cancelar a renovação em 1 clique dentro de /acervo e continua com acesso às pastas e ao Transposer PRO até o último dia do ciclo já pago.',
+        annualEnabled
+          ? 'Não há fidelidade no plano mensal nem período de teste grátis (trial) no Acervo. Você também pode optar pelo ciclo anual (12 meses cobrados anualmente em parcela única com desconto). Em qualquer plano, cancelar a renovação em 1 clique dentro de /acervo mantém o acesso até o último dia do período já pago.'
+          : 'Não há plano anual ativo no momento, nem fidelidade ou período de teste grátis (trial) no Acervo. Você pode cancelar a renovação em 1 clique dentro de /acervo e continua com acesso às pastas e ao Transposer PRO até o último dia do ciclo já pago.',
         `No Cartão de Crédito recorrente, se houver falha na renovação, você tem ${graceDays} dias de tolerância (past_due) para regularizar sem perder o acesso. ${
           pixEnabled
             ? 'No Pix 30 dias não existe débito automático: enviamos lembretes por e-mail 3 dias antes e no dia do vencimento para renovar manualmente se quiser.'

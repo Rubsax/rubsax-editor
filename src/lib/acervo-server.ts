@@ -9,6 +9,7 @@ import {
   type AuthorizedAcervoFolder,
   DEFAULT_ACERVO_PLANS_FALLBACK,
   extractDriveFolderId,
+  getBillingCycleFromNotes,
   isAcervoSubscriptionEntitled,
   isDriveFolderIdFilled,
   isValidPlanSlug,
@@ -657,15 +658,18 @@ export async function activateOrRenewAcervoSubscription(params: {
       ? ((await othersRes.json()) as AssinaturaAcervoWithPlan[])
       : [];
 
-  let targetEndMs = nowMs + 30 * DAY_MS;
+  const billingCycle = getBillingCycleFromNotes(sub.notes);
+  const periodDays = billingCycle === 'annual' ? 365 : 30;
+  const minOverrideDays = billingCycle === 'annual' ? 300 : 20;
+  let targetEndMs = nowMs + periodDays * DAY_MS;
 
   if (params.nextPeriodEndOverride) {
     const parsedOverride = new Date(params.nextPeriodEndOverride).getTime();
-    if (Number.isFinite(parsedOverride) && parsedOverride > nowMs + 20 * DAY_MS) {
+    if (Number.isFinite(parsedOverride) && parsedOverride > nowMs + minOverrideDays * DAY_MS) {
       targetEndMs = parsedOverride;
     }
   } else if (sub.payment_method === 'pix_30d') {
-    // Em renovação Pix do mesmo plano com dias restantes, soma +30 dias para não prejudicar o assinante
+    // Em renovação Pix do mesmo plano com dias restantes, soma +30/+365 dias para não prejudicar o assinante
     const samePlanActive = otherSubs.find(
       (o) =>
         o.plan_id === sub.plan_id &&
@@ -674,20 +678,20 @@ export async function activateOrRenewAcervoSubscription(params: {
         new Date(o.current_period_end).getTime() > nowMs
     );
     if (samePlanActive?.current_period_end) {
-      targetEndMs = new Date(samePlanActive.current_period_end).getTime() + 30 * DAY_MS;
+      targetEndMs = new Date(samePlanActive.current_period_end).getTime() + periodDays * DAY_MS;
     } else if (
       sub.current_period_end &&
       new Date(sub.current_period_end).getTime() > nowMs &&
       params.isRenewal
     ) {
-      targetEndMs = new Date(sub.current_period_end).getTime() + 30 * DAY_MS;
+      targetEndMs = new Date(sub.current_period_end).getTime() + periodDays * DAY_MS;
     }
   } else if (
     params.isRenewal &&
     sub.current_period_end &&
     new Date(sub.current_period_end).getTime() > nowMs
   ) {
-    targetEndMs = new Date(sub.current_period_end).getTime() + 30 * DAY_MS;
+    targetEndMs = new Date(sub.current_period_end).getTime() + periodDays * DAY_MS;
   }
 
   const targetEndIso = new Date(targetEndMs).toISOString();
@@ -777,6 +781,7 @@ export async function activateOrRenewAcervoSubscription(params: {
         validUntilIso: updatedSub.current_period_end,
         authorizedFolders,
         isRenewal: effectiveIsRenewal,
+        billingCycle,
       }),
       triggerAppsScriptSyncBestEffort(
         effectiveIsRenewal ? 'subscription_renewed' : 'subscription_activated'

@@ -4,6 +4,7 @@ export type AcervoSelectedPackSlug = AcervoBasePackSlug | 'master';
 export type AcervoBaseTuningSlug = 'do' | 'sib' | 'mib' | 'fa';
 export type AcervoTuningSlug = AcervoBaseTuningSlug | 'completo';
 export type AcervoPaymentMethod = 'card_recurring' | 'pix_30d';
+export type AcervoBillingCycle = 'monthly' | 'annual';
 export type AcervoSubscriptionStatus =
   | 'pending_payment'
   | 'active'
@@ -13,6 +14,18 @@ export type AcervoSubscriptionStatus =
   | 'revoked';
 export type AcervoDriveSyncStatus = 'pending' | 'synced' | 'error' | 'revoked';
 
+export interface AcervoAnnualPricesCents {
+  essencial: number;
+  completo: number;
+  master: number;
+}
+
+export const DEFAULT_ANNUAL_PRICES_CENTS: AcervoAnnualPricesCents = {
+  essencial: 19900, // R$ 199,00/ano
+  completo: 29900, // R$ 299,00/ano
+  master: 44900, // R$ 449,00/ano
+};
+
 export interface AcervoConfig {
   enabled: boolean;
   grace_days: number;
@@ -20,6 +33,8 @@ export interface AcervoConfig {
   selection_change_cooldown_days: number;
   pix_30d_enabled: boolean;
   showcase_youtube_url: string;
+  annual_enabled: boolean;
+  annual_prices_cents: AcervoAnnualPricesCents;
 }
 
 export const DEFAULT_ACERVO_CONFIG: AcervoConfig = {
@@ -29,6 +44,8 @@ export const DEFAULT_ACERVO_CONFIG: AcervoConfig = {
   selection_change_cooldown_days: 30,
   pix_30d_enabled: true,
   showcase_youtube_url: '',
+  annual_enabled: false,
+  annual_prices_cents: { ...DEFAULT_ANNUAL_PRICES_CENTS },
 };
 
 export interface AcervoPlanoRow {
@@ -247,7 +264,7 @@ export const DEFAULT_ACERVO_PLANS_FALLBACK: AcervoPlanoRow[] = [
 ];
 
 export const GOOGLE_DRIVE_EMAIL_WARNING =
-  'Informe o e-mail Google que você usa no Google Drive; o acesso restrito (somente leitura) só funciona em contas Google (@gmail.com ou Google Workspace).';
+  'Informe o e-mail vinculado à sua Conta Google (@gmail.com ou outro e-mail como @hotmail.com/@outlook.com desde que já tenha uma Conta Google ativa criada com ele). O acesso restrito no Drive exige Conta Google.';
 
 const PLACEHOLDER_FOLDER_ID = 'PREENCHER_ID_DA_PASTA';
 const EMAIL_REGEX = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
@@ -315,7 +332,82 @@ export function sanitizeAcervoConfig(
       typeof val.showcase_youtube_url === 'string'
         ? val.showcase_youtube_url.trim()
         : fallback.showcase_youtube_url,
+    annual_enabled:
+      typeof val.annual_enabled === 'boolean'
+        ? val.annual_enabled
+        : fallback.annual_enabled,
+    annual_prices_cents: (() => {
+      const rawAnnual =
+        val.annual_prices_cents && typeof val.annual_prices_cents === 'object'
+          ? (val.annual_prices_cents as Record<string, unknown>)
+          : {};
+      return {
+        essencial: parseClampedInt(
+          rawAnnual.essencial,
+          fallback.annual_prices_cents?.essencial ?? DEFAULT_ANNUAL_PRICES_CENTS.essencial,
+          100,
+          10000000
+        ),
+        completo: parseClampedInt(
+          rawAnnual.completo,
+          fallback.annual_prices_cents?.completo ?? DEFAULT_ANNUAL_PRICES_CENTS.completo,
+          100,
+          10000000
+        ),
+        master: parseClampedInt(
+          rawAnnual.master,
+          fallback.annual_prices_cents?.master ?? DEFAULT_ANNUAL_PRICES_CENTS.master,
+          100,
+          10000000
+        ),
+      };
+    })(),
   };
+}
+
+export function getAnnualPriceCents(
+  slug: AcervoPlanSlug,
+  config: AcervoConfig
+): number {
+  const raw = config.annual_prices_cents?.[slug];
+  if (Number.isFinite(raw) && raw >= 100) return Math.round(raw);
+  return DEFAULT_ANNUAL_PRICES_CENTS[slug];
+}
+
+export function getAnnualMonthlyEquivalentCents(annualCents: number): number {
+  if (!Number.isFinite(annualCents) || annualCents <= 0) return 0;
+  return Math.round(annualCents / 12);
+}
+
+export function getAnnualDiscountPercent(
+  monthlyCents: number,
+  annualCents: number
+): number {
+  const fullYear = monthlyCents * 12;
+  if (!Number.isFinite(fullYear) || fullYear <= 0 || !Number.isFinite(annualCents)) {
+    return 0;
+  }
+  const pct = Math.round(((fullYear - annualCents) / fullYear) * 100);
+  return Math.max(0, Math.min(90, pct));
+}
+
+export function getBillingCycleFromNotes(
+  notes: string | null | undefined
+): AcervoBillingCycle {
+  return String(notes || '').includes('[cycle:annual]') ? 'annual' : 'monthly';
+}
+
+export function encodeBillingCycleNote(
+  cycle: AcervoBillingCycle,
+  existingNotes?: string | null
+): string | null {
+  const base = String(existingNotes || '')
+    .replace(/\[cycle:(annual|monthly)\]/g, '')
+    .trim();
+  if (cycle === 'annual') {
+    return base ? `[cycle:annual] ${base}` : '[cycle:annual]';
+  }
+  return base || null;
 }
 
 export interface GoogleDriveEmailValidationResult {

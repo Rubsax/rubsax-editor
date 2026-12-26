@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { getAppSettings } from '@/lib/settings';
+import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
 import SmartBackButton from '@/components/SmartBackButton';
 import EcosystemFooter from '@/components/EcosystemFooter';
 import PlansPageClient from '@/components/PlansPageClient';
@@ -17,8 +18,27 @@ export const metadata = {
   },
 };
 
+async function fetchLowestAcervoMonthlyCents(): Promise<number> {
+  if (!isSupabaseConfigured()) return 1990;
+  try {
+    const res = await supabaseAdminFetch(
+      '/rest/v1/acervo_planos?select=price_cents&active=eq.true&order=price_cents.asc&limit=1',
+      { method: 'GET' }
+    );
+    if (!res.ok) return 1990;
+    const rows = (await res.json()) as Array<{ price_cents?: number }>;
+    const val = Number(rows[0]?.price_cents);
+    return Number.isFinite(val) && val > 0 ? val : 1990;
+  } catch {
+    return 1990;
+  }
+}
+
 export default async function PlanosPage() {
-  const settings = await getAppSettings();
+  const [settings, lowestAcervoMonthlyCents] = await Promise.all([
+    getAppSettings(),
+    fetchLowestAcervoMonthlyCents(),
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col bg-studio-950 text-zinc-100">
@@ -90,7 +110,10 @@ export default async function PlanosPage() {
           </p>
         </section>
 
-        <PlansPageClient initialSettings={settings} />
+        <PlansPageClient
+          initialSettings={settings}
+          lowestAcervoMonthlyCents={lowestAcervoMonthlyCents}
+        />
       </main>
 
       <EcosystemFooter supportLinks={settings.support_links} />

@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  type AcervoBillingCycle,
   type AcervoPlanoRow,
   type AssinaturaAcervoRow,
+  encodeBillingCycleNote,
+  getAnnualPriceCents,
   isValidPlanSlug,
   normalizeSelectionForPlan,
   validateAndNormalizeGoogleDriveEmail,
@@ -62,7 +65,22 @@ export async function POST(req: NextRequest) {
       selected_tuning?: string;
       googleDriveEmail?: string;
       google_drive_email?: string;
+      billingCycle?: string;
+      billing_cycle?: string;
     };
+
+    const rawCycle = String(body.billingCycle || body.billing_cycle || 'monthly')
+      .trim()
+      .toLowerCase();
+    const billingCycle: AcervoBillingCycle =
+      rawCycle === 'annual' ? 'annual' : 'monthly';
+
+    if (billingCycle === 'annual' && !settings.acervo_config.annual_enabled && !isAdmin) {
+      return NextResponse.json(
+        { error: 'O plano anual ainda não está disponível no momento.' },
+        { status: 400 }
+      );
+    }
 
     const rawPlanSlug = (body.planSlug || body.plan_slug || '').trim().toLowerCase();
     if (!isValidPlanSlug(rawPlanSlug)) {
@@ -118,6 +136,11 @@ export async function POST(req: NextRequest) {
     ]);
 
     const nowIso = new Date().toISOString();
+    const chargeCents =
+      billingCycle === 'annual'
+        ? getAnnualPriceCents(rawPlanSlug, settings.acervo_config)
+        : plan.price_cents;
+
     const createRes = await supabaseAdminFetch('/rest/v1/assinaturas_acervo', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
@@ -130,6 +153,7 @@ export async function POST(req: NextRequest) {
         payment_method: 'pix_30d',
         status: 'pending_payment',
         drive_sync_status: 'pending',
+        notes: encodeBillingCycleNote(billingCycle),
         updated_at: nowIso,
       }),
     });
@@ -151,7 +175,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const amountBrl = Number((plan.price_cents / 100).toFixed(2));
+    const amountBrl = Number((chargeCents / 100).toFixed(2));
     const order = await createPixOrder({
       amountBrl,
       externalReference: buildAcervoPixExternalRef(createdSub.id),
@@ -176,6 +200,7 @@ export async function POST(req: NextRequest) {
       orderId: order.orderId,
       amountBrl,
       planName: plan.name,
+      billingCycle,
       qrCode: order.qrCode,
       qrCodeBase64: order.qrCodeBase64,
       ticketUrl: order.ticketUrl,

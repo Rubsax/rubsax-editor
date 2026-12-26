@@ -24,6 +24,7 @@ export default async function TermosPage() {
   const emailCooldownDays = settings.acervo_config.email_change_cooldown_days || 30;
   const selectionCooldownDays =
     settings.acervo_config.selection_change_cooldown_days || 30;
+  const annualEnabled = Boolean(settings.acervo_config.annual_enabled);
 
   return (
     <div className="min-h-screen bg-studio-950 text-zinc-200 flex flex-col">
@@ -181,13 +182,15 @@ export default async function TermosPage() {
             </li>
             <li>
               <strong className="text-zinc-200">
-                Cobrança Mensal, Sem Plano Anual e Sem Trial:
+                {annualEnabled
+                  ? 'Cobrança Mensal ou Anual (12 meses), Sem Trial:'
+                  : 'Cobrança Mensal, Sem Plano Anual e Sem Trial:'}
               </strong>{' '}
-              o Acervo opera exclusivamente em ciclos mensais sem fidelidade, por{' '}
-              <strong className="text-white">Cartão de Crédito recorrente</strong> via Mercado Pago
-              ou <strong className="text-white">Pix avulso de 30 dias</strong> (sem débito
-              automático). Não há plano anual nem período de teste grátis (<em>trial</em>) no
-              Acervo; a experimentação gratuita do ecossistema ocorre pelo Rubsax Transposer em{' '}
+              {annualEnabled
+                ? 'o Acervo oferece ciclos mensais sem fidelidade (Cartão recorrente ou Pix 30 dias) e ciclos anuais cobrados anualmente em parcela única referente a 12 meses de acesso (com indicação explícita do valor total anual antes da confirmação). '
+                : 'o Acervo opera exclusivamente em ciclos mensais sem fidelidade, por Cartão de Crédito recorrente via Mercado Pago ou Pix avulso de 30 dias (sem débito automático). Não há plano anual ativo no momento. '}
+              Não há período de teste grátis (<em>trial</em>) no Acervo; a experimentação gratuita
+              do ecossistema ocorre pelo Rubsax Transposer em{' '}
               <Link href="/editor" className="text-sax-400 hover:underline">
                 /editor
               </Link>

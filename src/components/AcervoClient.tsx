@@ -7,6 +7,7 @@ import { useAuth } from './AuthProvider';
 import {
   ACERVO_BASE_TUNINGS,
   ACERVO_PACKS,
+  type AcervoBillingCycle,
   type AcervoConfig,
   type AcervoPlanSlug,
   type AcervoPlanoRow,
@@ -17,6 +18,9 @@ import {
   DEFAULT_ACERVO_PLANS_FALLBACK,
   GOOGLE_DRIVE_EMAIL_WARNING,
   formatCentsToBRL,
+  getAnnualDiscountPercent,
+  getAnnualMonthlyEquivalentCents,
+  getAnnualPriceCents,
   getPackLabel,
   getSuggestedGoogleDriveEmail,
   getTuningLabel,
@@ -75,6 +79,7 @@ interface AcervoPixChargeState {
   orderId: string;
   amountBrl: number;
   planName: string;
+  billingCycle?: AcervoBillingCycle;
   qrCode: string;
   qrCodeBase64: string;
   ticketUrl: string;
@@ -154,6 +159,8 @@ export default function AcervoClient({
 
   // Estado da vitrine (quando NÃO tem assinatura ativa) — nada pré-selecionado para evitar erro de escolha
   const [selectedPlanSlug, setSelectedPlanSlug] = useState<AcervoPlanSlug | null>(null);
+  const [selectedBillingCycle, setSelectedBillingCycle] =
+    useState<AcervoBillingCycle>('monthly');
   const [selectedPack, setSelectedPack] = useState<string>('');
   const [selectedTuning, setSelectedTuning] = useState<string>('');
   const configSectionRef = useRef<HTMLElement | null>(null);
@@ -343,6 +350,13 @@ export default function AcervoClient({
       .get('plan')
       ?.trim()
       .toLowerCase();
+    const rawCycle = new URLSearchParams(window.location.search)
+      .get('cycle')
+      ?.trim()
+      .toLowerCase();
+    if (rawCycle === 'annual' && acervoConfig.annual_enabled) {
+      setSelectedBillingCycle('annual');
+    }
     if (rawPlan !== 'essencial' && rawPlan !== 'completo' && rawPlan !== 'master') {
       return;
     }
@@ -362,7 +376,7 @@ export default function AcervoClient({
     setTimeout(() => {
       configSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 100);
-  }, [loading, isEntitled]);
+  }, [loading, isEntitled, acervoConfig.annual_enabled]);
 
   // Polling automático do Pix (a cada 3,5s)
   useEffect(() => {
@@ -553,6 +567,11 @@ export default function AcervoClient({
     [subscription]
   );
 
+  const effectiveBillingCycle: AcervoBillingCycle =
+    acervoConfig.annual_enabled && selectedBillingCycle === 'annual'
+      ? 'annual'
+      : 'monthly';
+
   const startCheckoutFlow = useCallback(
     async (
       method: CheckoutMethodIntent,
@@ -561,6 +580,7 @@ export default function AcervoClient({
         pack: string;
         tuning: string;
         googleDriveEmail: string;
+        billingCycle?: AcervoBillingCycle;
       },
       isUpgrade = false
     ) => {
@@ -596,6 +616,7 @@ export default function AcervoClient({
             selectedTuning:
               params.planSlug === 'essencial' ? params.tuning : 'completo',
             googleDriveEmail: emailCheck.email,
+            billingCycle: params.billingCycle || 'monthly',
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -626,6 +647,7 @@ export default function AcervoClient({
           orderId: data.orderId,
           amountBrl: Number(data.amountBrl || 0),
           planName: data.planName || '',
+          billingCycle: data.billingCycle === 'annual' ? 'annual' : 'monthly',
           qrCode: data.qrCode || '',
           qrCodeBase64: data.qrCodeBase64 || '',
           ticketUrl: data.ticketUrl || '',
@@ -855,7 +877,9 @@ export default function AcervoClient({
               </div>
               <div>
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-sax-300">
-                  Pix 30 dias • Liberação automática
+                  {pixCharge.billingCycle === 'annual'
+                    ? 'Pix Anual (12 meses) • Liberação automática'
+                    : 'Pix 30 dias • Liberação automática'}
                 </span>
                 <h3 className="text-base sm:text-lg font-extrabold text-white">
                   Acervo {pixCharge.planName} — {formatCentsToBRL(Math.round(pixCharge.amountBrl * 100))}
@@ -1696,11 +1720,44 @@ export default function AcervoClient({
         </section>
       )}
 
-      {/* Cards dos 3 Planos Mensais */}
+      {/* Seletor Mensal / Anual (visível somente quando habilitado no /admin) */}
+      {acervoConfig.annual_enabled && (
+        <div className="flex justify-center">
+          <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-studio-900 border border-zinc-700 text-xs font-extrabold">
+            <button
+              type="button"
+              onClick={() => setSelectedBillingCycle('monthly')}
+              className={`px-4 py-2 rounded-xl transition ${
+                effectiveBillingCycle === 'monthly'
+                  ? 'bg-sax-500 text-studio-950 shadow'
+                  : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Mensal
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedBillingCycle('annual')}
+              className={`px-4 py-2 rounded-xl transition ${
+                effectiveBillingCycle === 'annual'
+                  ? 'bg-emerald-500 text-studio-950 shadow'
+                  : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Anual (12 meses)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Cards dos 3 Planos */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
         {plans.map((plan) => {
           const isSelected = selectedPlanSlug === plan.slug;
           const isRecommended = plan.slug === 'completo';
+          const annualCents = getAnnualPriceCents(plan.slug, acervoConfig);
+          const annualEquivCents = getAnnualMonthlyEquivalentCents(annualCents);
+          const annualDiscount = getAnnualDiscountPercent(plan.price_cents, annualCents);
           return (
             <button
               key={plan.slug}
@@ -1727,6 +1784,8 @@ export default function AcervoClient({
                         ? 'Acervo Completo'
                         : isRecommended
                         ? 'Mais Popular'
+                        : effectiveBillingCycle === 'annual'
+                        ? 'Anual'
                         : 'Mensal'}
                     </span>
                   </span>
@@ -1741,12 +1800,24 @@ export default function AcervoClient({
                 <div>
                   <h2 className="text-xl font-extrabold text-white">{plan.name}</h2>
                   <p className="text-3xl font-black text-sax-400 mt-1">
-                    {formatCentsToBRL(plan.price_cents)}
+                    {formatCentsToBRL(
+                      effectiveBillingCycle === 'annual'
+                        ? annualEquivCents
+                        : plan.price_cents
+                    )}
                     <span className="text-xs font-semibold text-zinc-400"> / mês</span>
                   </p>
-                  <p className="text-[11px] text-emerald-300 font-semibold mt-1">
-                    Sem fidelidade • Cancele quando quiser
-                  </p>
+                  {effectiveBillingCycle === 'annual' ? (
+                    <p className="text-[11px] text-emerald-300 font-semibold mt-1 leading-snug">
+                      Cobrado anualmente em parcela única de{' '}
+                      <strong>{formatCentsToBRL(annualCents)}</strong> (12 meses)
+                      {annualDiscount > 0 ? ` • ${annualDiscount}% OFF` : ''}.
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-emerald-300 font-semibold mt-1">
+                      Sem fidelidade • Cancele quando quiser
+                    </p>
+                  )}
                 </div>
 
                 <ul className="space-y-2 text-xs text-zinc-200 pt-3 border-t border-zinc-800">
@@ -1809,8 +1880,26 @@ export default function AcervoClient({
             </span>
             <h3 className="text-lg sm:text-xl font-extrabold text-white mt-0.5">
               Configuração do plano {activePlanObj?.name} (
-              {formatCentsToBRL(activePlanObj?.price_cents || 0)}/mês)
+              {effectiveBillingCycle === 'annual' && activePlanObj
+                ? `${formatCentsToBRL(
+                    getAnnualMonthlyEquivalentCents(
+                      getAnnualPriceCents(activePlanObj.slug, acervoConfig)
+                    )
+                  )}/mês • cobrado anualmente`
+                : `${formatCentsToBRL(activePlanObj?.price_cents || 0)}/mês`}
+              )
             </h3>
+            {effectiveBillingCycle === 'annual' && activePlanObj && (
+              <p className="text-[11px] text-emerald-300 font-semibold mt-0.5">
+                Cobrado anualmente em parcela única de{' '}
+                <strong>
+                  {formatCentsToBRL(
+                    getAnnualPriceCents(activePlanObj.slug, acervoConfig)
+                  )}
+                </strong>{' '}
+                (12 meses).
+              </p>
+            )}
           </div>
           <span className="px-3 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-zinc-300">
             Todos os planos incluem o Rubsax Transposer PRO
@@ -2049,7 +2138,11 @@ export default function AcervoClient({
             ) : (
               <CreditCard className="w-4 h-4" />
             )}
-            <span>Assinar no Cartão (Mensal Recorrente)</span>
+            <span>
+              {effectiveBillingCycle === 'annual'
+                ? 'Assinar no Cartão (Anual - 12 meses)'
+                : 'Assinar no Cartão (Mensal Recorrente)'}
+            </span>
           </button>
 
           {acervoConfig.pix_30d_enabled && (
@@ -2064,7 +2157,11 @@ export default function AcervoClient({
               ) : (
                 <QrCode className="w-4 h-4" />
               )}
-              <span>Pagar com Pix (30 dias avulso)</span>
+              <span>
+                {effectiveBillingCycle === 'annual'
+                  ? 'Pagar Anual no Pix (12 meses)'
+                  : 'Pagar com Pix (30 dias avulso)'}
+              </span>
             </button>
           )}
 
@@ -2126,10 +2223,21 @@ export default function AcervoClient({
               <div className="p-4 rounded-2xl bg-studio-950 border border-zinc-800 space-y-2">
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Plano:</span>
-                  <strong className="text-white">
-                    {activePlanObj.name} ({formatCentsToBRL(activePlanObj.price_cents)}/mês)
+                  <strong className="text-white text-right">
+                    {activePlanObj.name} (
+                    {effectiveBillingCycle === 'annual'
+                      ? `${formatCentsToBRL(
+                          getAnnualPriceCents(activePlanObj.slug, acervoConfig)
+                        )} / ano`
+                      : `${formatCentsToBRL(activePlanObj.price_cents)} / mês`}
+                    )
                   </strong>
                 </div>
+                {effectiveBillingCycle === 'annual' && (
+                  <p className="text-[11px] text-emerald-300 font-semibold text-right">
+                    Cobrado anualmente em parcela única (12 meses).
+                  </p>
+                )}
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Pacote:</span>
                   <strong className="text-white text-right">
@@ -2181,6 +2289,7 @@ export default function AcervoClient({
                         pack: selectedPack,
                         tuning: selectedTuning,
                         googleDriveEmail: driveEmailValidation.email,
+                        billingCycle: effectiveBillingCycle,
                       });
                     }
                   }}

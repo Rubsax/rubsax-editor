@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import type { AssinaturaAcervoWithPlan } from '@/lib/acervo';
+import {
+  type AssinaturaAcervoWithPlan,
+  getBillingCycleFromNotes,
+} from '@/lib/acervo';
 import {
   sendAcervoExpiredEmail,
   sendAcervoPixReminderEmail,
@@ -193,6 +196,7 @@ export async function POST(req: NextRequest) {
         planName: getPlanNameForSub(sub),
         dueDateIso: sub.current_period_end,
         kind,
+        billingCycle: getBillingCycleFromNotes(sub.notes),
       });
 
       if (kind === '0d') pixReminders0d += 1;

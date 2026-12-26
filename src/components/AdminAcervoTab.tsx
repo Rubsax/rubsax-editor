@@ -12,8 +12,11 @@ import {
   type AcervoPlanoRow,
   type AssinaturaAcervoWithPlan,
   DEFAULT_ACERVO_CONFIG,
+  DEFAULT_ANNUAL_PRICES_CENTS,
   extractDriveFolderId,
   formatCentsToBRL,
+  getAnnualDiscountPercent,
+  getAnnualMonthlyEquivalentCents,
   getPackLabel,
   getTuningLabel,
   isDriveFolderIdFilled,
@@ -66,6 +69,29 @@ const SYNC_BADGE_MAP: Record<string, string> = {
 };
 
 export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
+  // Bloco 0: Preços dos Planos & Modo Anual
+  const [priceInputsMonthly, setPriceInputsMonthly] = useState<
+    Record<AcervoPlanSlug, string>
+  >({
+    essencial: '19,90',
+    completo: '29,90',
+    master: '44,90',
+  });
+  const [priceInputsAnnual, setPriceInputsAnnual] = useState<
+    Record<AcervoPlanSlug, string>
+  >({
+    essencial: '199,00',
+    completo: '299,00',
+    master: '449,00',
+  });
+  const [annualEnabledDraft, setAnnualEnabledDraft] = useState<boolean>(false);
+  const [loadingPrices, setLoadingPrices] = useState<boolean>(true);
+  const [savingPrices, setSavingPrices] = useState<boolean>(false);
+  const [pricesFeedback, setPricesFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
   // Bloco 1: Pastas do Drive + Pasta Única do Master
   const [pastas, setPastas] = useState<AcervoPastaRow[]>([]);
   const [masterPasta, setMasterPasta] = useState<AcervoMasterPastaConfig>({
@@ -201,10 +227,109 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
     }
   }, []);
 
+  const formatInputBrl = (cents: number): string =>
+    (Math.round(cents) / 100).toFixed(2).replace('.', ',');
+
+  const parseInputBrlToCents = (raw: string): number => {
+    const cleaned = String(raw || '')
+      .replace(/[^\d.,]/g, '')
+      .replace(/\./g, '')
+      .replace(',', '.');
+    const num = Number.parseFloat(cleaned);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    return Math.round(num * 100);
+  };
+
+  const loadPlanPrices = useCallback(async () => {
+    setLoadingPrices(true);
+    try {
+      const res = await fetch('/api/admin/acervo/plans', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (Array.isArray(data.plans)) {
+          setPlans(data.plans);
+          const nextMonthly: Record<AcervoPlanSlug, string> = {
+            essencial: '19,90',
+            completo: '29,90',
+            master: '44,90',
+          };
+          for (const p of data.plans as AcervoPlanoRow[]) {
+            if (p.slug === 'essencial' || p.slug === 'completo' || p.slug === 'master') {
+              nextMonthly[p.slug] = formatInputBrl(p.price_cents);
+            }
+          }
+          setPriceInputsMonthly(nextMonthly);
+        }
+        if (data.acervoConfig) {
+          const cfg = { ...DEFAULT_ACERVO_CONFIG, ...data.acervoConfig } as AcervoConfig;
+          setAnnualEnabledDraft(Boolean(cfg.annual_enabled));
+          const ann = cfg.annual_prices_cents || DEFAULT_ANNUAL_PRICES_CENTS;
+          setPriceInputsAnnual({
+            essencial: formatInputBrl(ann.essencial),
+            completo: formatInputBrl(ann.completo),
+            master: formatInputBrl(ann.master),
+          });
+        }
+      }
+    } finally {
+      setLoadingPrices(false);
+    }
+  }, []);
+
+  const handleSavePlanPrices = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPrices(true);
+    setPricesFeedback(null);
+    try {
+      const slugs: AcervoPlanSlug[] = ['essencial', 'completo', 'master'];
+      const payloadPlans = slugs.map((slug) => ({
+        slug,
+        price_cents: parseInputBrlToCents(priceInputsMonthly[slug]),
+      }));
+      const annualPricesCents = {
+        essencial: parseInputBrlToCents(priceInputsAnnual.essencial),
+        completo: parseInputBrlToCents(priceInputsAnnual.completo),
+        master: parseInputBrlToCents(priceInputsAnnual.master),
+      };
+
+      const res = await fetch('/api/admin/acervo/plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plans: payloadPlans,
+          annual_enabled: annualEnabledDraft,
+          annual_prices_cents: annualPricesCents,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setPricesFeedback({
+          type: 'err',
+          text: data.error || 'Erro ao salvar preços dos planos.',
+        });
+        return;
+      }
+      if (Array.isArray(data.plans)) setPlans(data.plans);
+      if (data.acervoConfig) {
+        setConfigForm({ ...DEFAULT_ACERVO_CONFIG, ...data.acervoConfig });
+        setAnnualEnabledDraft(Boolean(data.acervoConfig.annual_enabled));
+      }
+      setPricesFeedback({
+        type: 'ok',
+        text:
+          data.message ||
+          'Preços e modo anual atualizados! Todo o site já exibe os novos valores.',
+      });
+    } finally {
+      setSavingPrices(false);
+    }
+  };
+
   useEffect(() => {
     void loadPastas();
     void loadConfig();
-  }, [loadPastas, loadConfig]);
+    void loadPlanPrices();
+  }, [loadPastas, loadConfig, loadPlanPrices]);
 
   useEffect(() => {
     void loadSubscriptions(statusFilter, subQuery);
@@ -573,6 +698,7 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
             void loadPastas();
             void loadSubscriptions(statusFilter, subQuery);
             void loadConfig();
+            void loadPlanPrices();
           }}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-sax-300 border border-zinc-700 active:scale-[0.97] transition"
         >
@@ -580,6 +706,158 @@ export default function AdminAcervoTab({ adminEmail }: { adminEmail: string }) {
           <span>Recarregar Tudo</span>
         </button>
       </div>
+
+      {/* BLOCO 0: PREÇOS DOS PLANOS & MODO ANUAL (12 MESES) */}
+      <section className="rounded-2xl bg-studio-900 border border-sax-500/40 overflow-hidden">
+        <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-sax-400 flex items-center gap-1.5">
+              <Crown className="w-4 h-4" />
+              <span>Preços dos Planos &amp; Assinatura Anual (12 meses)</span>
+            </h3>
+            <p className="text-[11px] text-zinc-400 mt-0.5">
+              Qualquer alteração aqui atualiza automaticamente a Home (/), /acervo, /planos e o
+              checkout do Mercado Pago.
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+              annualEnabledDraft
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-zinc-800 border-zinc-700 text-zinc-300'
+            }`}
+          >
+            Anual: {annualEnabledDraft ? 'Ativo no site' : 'Desativado'}
+          </span>
+        </div>
+
+        <form onSubmit={handleSavePlanPrices} className="p-4 sm:p-5 space-y-5 text-xs">
+          {pricesFeedback && (
+            <div
+              className={`p-3 rounded-xl border font-bold flex items-center gap-2 ${
+                pricesFeedback.type === 'ok'
+                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/60 border-red-500/40 text-red-200'
+              }`}
+            >
+              {pricesFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{pricesFeedback.text}</span>
+            </div>
+          )}
+
+          {loadingPrices ? (
+            <div className="py-6 text-center text-zinc-400">
+              <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
+              Carregando preços atuais...
+            </div>
+          ) : (
+            <>
+              <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-studio-950 border border-zinc-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={annualEnabledDraft}
+                  onChange={(e) => setAnnualEnabledDraft(e.target.checked)}
+                  className="accent-[#D97706] w-4 h-4 mt-0.5 shrink-0"
+                />
+                <span>
+                  <strong className="text-white block">
+                    Habilitar opção Anual (cobrado anualmente no valor de 12 meses)
+                  </strong>
+                  <span className="text-[11px] text-zinc-400">
+                    Enquanto desativado, o site exibe apenas planos mensais. Ao ativar, o seletor
+                    Mensal / Anual aparece automaticamente na Home e em /acervo com letras miúdas
+                    informando a cobrança anual em parcela única.
+                  </span>
+                </span>
+              </label>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {(['essencial', 'completo', 'master'] as AcervoPlanSlug[]).map((slug) => {
+                  const title =
+                    slug === 'essencial'
+                      ? 'Plano Essencial'
+                      : slug === 'completo'
+                      ? 'Plano Completo'
+                      : 'Plano Master';
+                  const monthlyCents = parseInputBrlToCents(priceInputsMonthly[slug]);
+                  const annualCents = parseInputBrlToCents(priceInputsAnnual[slug]);
+                  const equivMonthly = getAnnualMonthlyEquivalentCents(annualCents);
+                  const discountPct = getAnnualDiscountPercent(monthlyCents, annualCents);
+
+                  return (
+                    <div
+                      key={slug}
+                      className="p-4 rounded-2xl bg-studio-950 border border-zinc-800 space-y-3"
+                    >
+                      <h4 className="font-extrabold text-white text-sm">{title}</h4>
+
+                      <label className="block space-y-1">
+                        <span className="text-zinc-300 font-semibold">
+                          Valor Mensal (R$ / mês)
+                        </span>
+                        <input
+                          type="text"
+                          value={priceInputsMonthly[slug]}
+                          onChange={(e) =>
+                            setPriceInputsMonthly((prev) => ({
+                              ...prev,
+                              [slug]: e.target.value,
+                            }))
+                          }
+                          placeholder="19,90"
+                          className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white font-mono"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-zinc-300 font-semibold">
+                          Total Anual — 12 meses (R$ / ano)
+                        </span>
+                        <input
+                          type="text"
+                          value={priceInputsAnnual[slug]}
+                          onChange={(e) =>
+                            setPriceInputsAnnual((prev) => ({
+                              ...prev,
+                              [slug]: e.target.value,
+                            }))
+                          }
+                          placeholder="199,00"
+                          className="w-full px-3 py-2 rounded-xl bg-studio-900 border border-zinc-700 text-white font-mono"
+                        />
+                      </label>
+
+                      <p className="text-[11px] text-emerald-300 font-semibold">
+                        Equivale a {formatCentsToBRL(equivMonthly)}/mês
+                        {discountPct > 0 ? ` (${discountPct}% OFF)` : ''}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingPrices}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 font-extrabold shadow-md disabled:opacity-50 active:scale-[0.97] transition"
+                >
+                  {savingPrices ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>Salvar Preços e Modo Anual</span>
+                </button>
+              </div>
+            </>
+          )}
+        </form>
+      </section>
 
       {/* BLOCO 1: MAPA DE PASTAS DO DRIVE (acervo_pastas) */}
       <section className="rounded-2xl bg-studio-900 border border-zinc-800 overflow-hidden">

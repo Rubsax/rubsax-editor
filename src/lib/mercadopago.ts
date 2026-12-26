@@ -264,6 +264,8 @@ export async function createRecurringSubscription(params: {
   externalReference: string;
   payerEmail: string;
   backUrl: string;
+  frequency?: number;
+  frequencyType?: 'months' | 'days';
 }): Promise<{ preapprovalId: string; initPoint: string; status: string }> {
   const token = getMpAccessToken();
   const amountNum = Number(Number(params.amountBrl).toFixed(2));
@@ -281,8 +283,8 @@ export async function createRecurringSubscription(params: {
       back_url: params.backUrl,
       status: 'pending',
       auto_recurring: {
-        frequency: 1,
-        frequency_type: 'months',
+        frequency: params.frequency ?? 1,
+        frequency_type: params.frequencyType ?? 'months',
         transaction_amount: amountNum,
         currency_id: 'BRL',
       },

@@ -1,4 +1,5 @@
 import {
+  type AcervoBillingCycle,
   type AcervoSelectedPackSlug,
   type AcervoTuningSlug,
   type AuthorizedAcervoFolder,
@@ -173,6 +174,7 @@ export async function sendAcervoWelcomeOrRenewalEmail(params: {
   validUntilIso: string | null;
   authorizedFolders: AuthorizedAcervoFolder[];
   isRenewal?: boolean;
+  billingCycle?: AcervoBillingCycle;
 }): Promise<EmailSendResult> {
   const baseUrl = getAppBaseUrl();
   const acervoUrl = `${baseUrl}/acervo`;
@@ -181,10 +183,11 @@ export async function sendAcervoWelcomeOrRenewalEmail(params: {
   const validUntilStr = formatDatePtBr(params.validUntilIso);
   const packStr = getPackLabel(params.selectedPack);
   const tuningStr = getTuningLabel(params.selectedTuning);
+  const cycleSuffix = params.billingCycle === 'annual' ? ' (Anual - 12 meses)' : '';
 
   const subject = params.isRenewal
-    ? `Renovação confirmada — Acervo Rubsax ${params.planName}`
-    : `Bem-vindo(a) ao Acervo Rubsax ${params.planName} + Transposer PRO!`;
+    ? `Renovação confirmada — Acervo Rubsax ${params.planName}${cycleSuffix}`
+    : `Bem-vindo(a) ao Acervo Rubsax ${params.planName}${cycleSuffix} + Transposer PRO!`;
 
   const folderButtonsHtml = params.authorizedFolders
     .filter((f) => Boolean(f.drive_folder_url))
@@ -328,11 +331,13 @@ export async function sendAcervoPixReminderEmail(params: {
   planName: string;
   dueDateIso: string;
   kind: '3d' | '0d';
+  billingCycle?: AcervoBillingCycle;
 }): Promise<EmailSendResult> {
   const baseUrl = getAppBaseUrl();
   const acervoUrl = `${baseUrl}/acervo`;
   const greeting = params.userName ? `Olá, ${params.userName}!` : 'Olá!';
   const dueDateStr = formatDatePtBr(params.dueDateIso);
+  const periodLabel = params.billingCycle === 'annual' ? '12 meses' : '30 dias';
   const subject =
     params.kind === '0d'
       ? `Seu acesso ao Acervo Rubsax ${params.planName} vence hoje!`
@@ -342,16 +347,16 @@ export async function sendAcervoPixReminderEmail(params: {
     <p style="margin:0 0 14px 0;">
       ${
         params.kind === '0d'
-          ? `Seu ciclo de 30 dias via Pix do plano <strong>${escapeHtml(params.planName)}</strong> vence <strong>hoje (${escapeHtml(dueDateStr)})</strong>.`
-          : `Seu ciclo de 30 dias via Pix do plano <strong>${escapeHtml(params.planName)}</strong> está próximo do vencimento (<strong>${escapeHtml(dueDateStr)}</strong>).`
+          ? `Seu ciclo de ${periodLabel} via Pix do plano <strong>${escapeHtml(params.planName)}</strong> vence <strong>hoje (${escapeHtml(dueDateStr)})</strong>.`
+          : `Seu ciclo de ${periodLabel} via Pix do plano <strong>${escapeHtml(params.planName)}</strong> está próximo do vencimento (<strong>${escapeHtml(dueDateStr)}</strong>).`
       }
     </p>
     <p style="margin:0 0 18px 0;color:#d4d4d8;font-size:13px;">
-      Como o pagamento via Pix não possui débito automático, clique no botão abaixo para renovar por mais 30 dias e manter suas pastas do Google Drive e o Rubsax Transposer PRO ativos sem interrupção.
+      Como o pagamento via Pix não possui débito automático, clique no botão abaixo para renovar por mais ${periodLabel} e manter suas pastas do Google Drive e o Rubsax Transposer PRO ativos sem interrupção.
     </p>
     <div style="margin:20px 0;">
       <a href="${escapeHtml(acervoUrl)}" style="display:inline-block;padding:12px 22px;background-color:#f59e0b;color:#090d16;font-weight:800;font-size:13px;text-decoration:none;border-radius:10px;">
-        Renovar por +30 dias via Pix
+        Renovar por +${periodLabel} via Pix
       </a>
     </div>
   `;
@@ -360,11 +365,11 @@ export async function sendAcervoPixReminderEmail(params: {
 
 ${
   params.kind === '0d'
-    ? `Seu ciclo de 30 dias via Pix do Acervo Rubsax ${params.planName} vence hoje (${dueDateStr}).`
-    : `Seu ciclo de 30 dias via Pix do Acervo Rubsax ${params.planName} vence em ${dueDateStr}.`
+    ? `Seu ciclo de ${periodLabel} via Pix do Acervo Rubsax ${params.planName} vence hoje (${dueDateStr}).`
+    : `Seu ciclo de ${periodLabel} via Pix do Acervo Rubsax ${params.planName} vence em ${dueDateStr}.`
 }
 
-Renove por mais 30 dias sem perder o acesso em: ${acervoUrl}`;
+Renove por mais ${periodLabel} sem perder o acesso em: ${acervoUrl}`;
 
   return sendResendEmail({
     to: params.toEmails,

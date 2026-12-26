@@ -27,9 +27,13 @@ import {
 
 interface PlansPageClientProps {
   initialSettings: AppSettings;
+  lowestAcervoMonthlyCents?: number;
 }
 
-export default function PlansPageClient({ initialSettings }: PlansPageClientProps) {
+export default function PlansPageClient({
+  initialSettings,
+  lowestAcervoMonthlyCents = 1990,
+}: PlansPageClientProps) {
   const {
     user,
     isDev,
@@ -152,7 +156,8 @@ export default function PlansPageClient({ initialSettings }: PlansPageClientProp
               Os planos abaixo são exclusivos para uso avulso ou mensal apenas do editor Transposer.
               Se você também quer partituras prontas no Google Drive (PDF + playback MP3 +{' '}
               <code className="text-sax-300">.mscz</code>), qualquer assinatura mensal do{' '}
-              <strong>Acervo Rubsax</strong> (a partir de R$ 19,90/mês) já libera o{' '}
+              <strong>Acervo Rubsax</strong> (a partir de{' '}
+              {formatBrl(lowestAcervoMonthlyCents / 100)}/mês) já libera o{' '}
               <strong>Transposer PRO automaticamente</strong> — sem pagar duas assinaturas separadas.
             </p>
           </div>

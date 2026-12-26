@@ -7,9 +7,13 @@ import AuthModal from './AuthModal';
 import EcosystemFooter from './EcosystemFooter';
 import HelpAccordion, { type HelpFaqItem } from './HelpAccordion';
 import {
+  type AcervoBillingCycle,
   type AcervoPlanoRow,
   DEFAULT_ACERVO_PLANS_FALLBACK,
   formatCentsToBRL,
+  getAnnualDiscountPercent,
+  getAnnualMonthlyEquivalentCents,
+  getAnnualPriceCents,
 } from '@/lib/acervo';
 import type { AppSettings } from '@/lib/settings';
 import { recordInternalRoute } from '@/lib/nav-history';
@@ -274,12 +278,38 @@ export default function HomeShowcaseClient({
   );
   const [selectedInstrumentId, setSelectedInstrumentId] = useState<string>('mib');
   const [activeExplorerTabId, setActiveExplorerTabId] = useState<string>('harpa');
+  const [billingCycle, setBillingCycle] = useState<AcervoBillingCycle>('monthly');
 
   const settings = initialSettings || ctxSettings;
   const plans =
     Array.isArray(initialPlans) && initialPlans.length > 0
       ? initialPlans
       : DEFAULT_ACERVO_PLANS_FALLBACK;
+
+  const annualEnabled = Boolean(settings.acervo_config.annual_enabled);
+  const effectiveCycle: AcervoBillingCycle =
+    annualEnabled && billingCycle === 'annual' ? 'annual' : 'monthly';
+
+  const lowestMonthlyCents = useMemo(
+    () =>
+      plans.reduce(
+        (min, p) => (p.price_cents > 0 && p.price_cents < min ? p.price_cents : min),
+        plans[0]?.price_cents || 1990
+      ),
+    [plans]
+  );
+
+  const maxAnnualDiscountPct = useMemo(
+    () =>
+      annualEnabled
+        ? plans.reduce((max, p) => {
+            const ann = getAnnualPriceCents(p.slug, settings.acervo_config);
+            const disc = getAnnualDiscountPercent(p.price_cents, ann);
+            return disc > max ? disc : max;
+          }, 0)
+        : 0,
+    [annualEnabled, plans, settings.acervo_config]
+  );
 
   const showcaseVideoId = useMemo(
     () => extractYouTubeVideoId(settings.acervo_config.showcase_youtube_url || ''),
@@ -384,9 +414,13 @@ export default function HomeShowcaseClient({
     {
       id: 'cancel-no-annual',
       category: 'Cancelamento',
-      question: 'Existe fidelidade, plano anual ou teste grátis no Acervo?',
+      question: annualEnabled
+        ? 'Como funciona o cancelamento do mensal e do anual?'
+        : 'Existe fidelidade, plano anual ou teste grátis no Acervo?',
       answer: [
-        'Não há plano anual nem fidelidade no Acervo nesta fase: todos os planos são exclusivamente mensais e podem ser cancelados em 1 clique dentro de /acervo. Ao cancelar a renovação, seu acesso ao Drive e ao Transposer PRO continua normalmente até o último dia do ciclo já pago.',
+        annualEnabled
+          ? 'No plano mensal não há fidelidade: você cancela em 1 clique dentro de /acervo e mantém o acesso até o último dia pago. Na opção anual, o valor de 12 meses é cobrado anualmente em parcela única (informado antes do pagamento) e garante acesso completo durante todo o ano.'
+          : 'Não há plano anual ativo no momento nem fidelidade no Acervo: todos os planos são mensais e podem ser cancelados em 1 clique dentro de /acervo. Ao cancelar a renovação, seu acesso ao Drive e ao Transposer PRO continua normalmente até o último dia do ciclo já pago.',
         'O Acervo não possui período de teste grátis (trial). Para conhecer nossa tecnologia antes de assinar, use o Rubsax Transposer gratuitamente em /editor com a partitura demo completa "Parabéns pra Você" ou 1 música grátis a cada 7 dias.',
       ],
     },
@@ -789,7 +823,7 @@ export default function HomeShowcaseClient({
                       Resumo da Assinatura
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold">
-                      A partir de R$ 19,90/mês
+                      A partir de {formatCentsToBRL(lowestMonthlyCents)}/mês
                     </span>
                   </div>
 
@@ -1090,18 +1124,61 @@ export default function HomeShowcaseClient({
             <div data-reveal className="rubsax-reveal text-center max-w-2xl mx-auto space-y-2.5">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sax-500/15 border border-sax-500/40 text-sax-300 text-[10px] font-black uppercase tracking-wider">
                 <Crown className="w-3.5 h-3.5" />
-                <span>Assinatura Mensal • Sem Fidelidade</span>
+                <span>
+                  {annualEnabled
+                    ? 'Assinatura Mensal ou Anual • Sem Fidelidade no Mensal'
+                    : 'Assinatura Mensal • Sem Fidelidade'}
+                </span>
               </span>
               <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
                 Escolha o nível do seu Acervo Rubsax
               </h2>
               <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                Sem fidelidade e cancele quando quiser.{' '}
                 {pixEnabled
-                  ? 'Pague com Cartão recorrente ou Pix 30 dias.'
+                  ? 'Pague com Cartão ou Pix.'
                   : 'Pague com segurança via Mercado Pago.'}{' '}
                 Todos os 3 níveis liberam o <strong>Rubsax Transposer PRO</strong> sem custo extra.
               </p>
+
+              {annualEnabled && (
+                <div className="pt-3 flex justify-center">
+                  <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-studio-950 border border-zinc-700 text-xs font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => setBillingCycle('monthly')}
+                      className={`px-4 py-2 rounded-xl transition ${
+                        effectiveCycle === 'monthly'
+                          ? 'bg-sax-500 text-studio-950 shadow'
+                          : 'text-zinc-300 hover:text-white'
+                      }`}
+                    >
+                      Mensal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBillingCycle('annual')}
+                      className={`px-4 py-2 rounded-xl transition inline-flex items-center gap-1.5 ${
+                        effectiveCycle === 'annual'
+                          ? 'bg-emerald-500 text-studio-950 shadow'
+                          : 'text-zinc-300 hover:text-white'
+                      }`}
+                    >
+                      <span>Anual (12 meses)</span>
+                      {maxAnnualDiscountPct > 0 && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                            effectiveCycle === 'annual'
+                              ? 'bg-studio-950/20 text-studio-950'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                          }`}
+                        >
+                          -{maxAnnualDiscountPct}%
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -1109,6 +1186,12 @@ export default function HomeShowcaseClient({
                 const isRecommended = plan.slug === 'completo';
                 const isMaster = plan.slug === 'master';
                 const highlight = PLAN_HIGHLIGHTS[plan.slug];
+                const annualCents = getAnnualPriceCents(plan.slug, settings.acervo_config);
+                const annualMonthlyEquiv = getAnnualMonthlyEquivalentCents(annualCents);
+                const annualDiscount = getAnnualDiscountPercent(
+                  plan.price_cents,
+                  annualCents
+                );
                 const delayClass =
                   index === 0
                     ? 'rubsax-delay-1'
@@ -1143,16 +1226,28 @@ export default function HomeShowcaseClient({
                           <span>{highlight?.badge || 'Mensal'}</span>
                         </span>
                         <span className="text-[11px] font-semibold text-zinc-400">
-                          Sem fidelidade
+                          {effectiveCycle === 'annual' && annualDiscount > 0
+                            ? `${annualDiscount}% de economia`
+                            : 'Sem fidelidade'}
                         </span>
                       </div>
 
                       <div>
                         <h3 className="text-2xl font-extrabold text-white">{plan.name}</h3>
                         <p className="text-3xl sm:text-4xl font-black text-sax-400 mt-1.5">
-                          {formatCentsToBRL(plan.price_cents)}
+                          {formatCentsToBRL(
+                            effectiveCycle === 'annual'
+                              ? annualMonthlyEquiv
+                              : plan.price_cents
+                          )}
                           <span className="text-xs font-semibold text-zinc-400"> / mês</span>
                         </p>
+                        {effectiveCycle === 'annual' && (
+                          <p className="text-[11px] text-emerald-300 font-semibold mt-1 leading-snug">
+                            Cobrado anualmente em parcela única de{' '}
+                            <strong>{formatCentsToBRL(annualCents)}</strong> (12 meses).
+                          </p>
+                        )}
                         <p className="text-xs text-zinc-400 mt-1.5">
                           {highlight?.subtitle || plan.description}
                         </p>
@@ -1174,8 +1269,17 @@ export default function HomeShowcaseClient({
                         <li className="flex items-start gap-2.5">
                           <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                           <span>
-                            <strong>Mensal (sem fidelidade)</strong> •{' '}
-                            {pixEnabled ? 'Cartão recorrente ou Pix 30 dias' : 'Cartão recorrente'}
+                            <strong>
+                              {effectiveCycle === 'annual'
+                                ? 'Anual (12 meses)'
+                                : 'Mensal (sem fidelidade)'}
+                            </strong>{' '}
+                            •{' '}
+                            {pixEnabled
+                              ? effectiveCycle === 'annual'
+                                ? 'Cartão ou Pix anual'
+                                : 'Cartão recorrente ou Pix 30 dias'
+                              : 'Cartão'}
                           </span>
                         </li>
                         <li className="flex items-start gap-2.5">
@@ -1188,7 +1292,11 @@ export default function HomeShowcaseClient({
                     </div>
 
                     <Link
-                      href={`/acervo?plan=${plan.slug}`}
+                      href={
+                        effectiveCycle === 'annual'
+                          ? `/acervo?plan=${plan.slug}&cycle=annual`
+                          : `/acervo?plan=${plan.slug}`
+                      }
                       className={`w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl text-xs sm:text-sm font-extrabold transition active:scale-[0.98] ${
                         isRecommended
                           ? 'rubsax-shimmer bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 shadow-lg shadow-sax-500/25'
@@ -1237,7 +1345,10 @@ export default function HomeShowcaseClient({
                 <ul className="space-y-2 text-xs text-zinc-300">
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-sax-400 shrink-0 mt-0.5" />
-                    <span>Baixo investimento mensal a partir de R$ 19,90/mês, sem fidelidade.</span>
+                    <span>
+                      Baixo investimento mensal a partir de {formatCentsToBRL(lowestMonthlyCents)}
+                      /mês, sem fidelidade.
+                    </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-sax-400 shrink-0 mt-0.5" />
