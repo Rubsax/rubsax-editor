@@ -185,13 +185,13 @@ interface ExplorerTab {
 const EXPLORER_TABS: ExplorerTab[] = [
   {
     id: 'harpa',
-    label: 'Harpa Cristã (636 Hinos)',
+    label: 'Harpa Cristã',
     badge: 'Coleção Clássica',
-    title: 'Todos os 636 hinos da Harpa Cristã organizados',
+    title: 'Hinos da Harpa Cristã organizados por afinação',
     description:
-      'Ideal para cultos, casamentos, ensaios e apresentações. Encontre rapidamente cada hino pronto para tocar na afinação do seu instrumento, com acompanhamento e arquivo editável.',
+      'Ideal para cultos, casamentos, ensaios e apresentações. Toque os hinos disponíveis no acervo já na afinação do seu instrumento, com acompanhamento e arquivo editável (confira a lista atualizada no Catálogo Oficial).',
     highlights: [
-      '636 hinos em PDF pronto para celular, tablet ou impressão',
+      'Seleção de hinos da Harpa Cristã em PDF (lista atualizada no Catálogo Oficial)',
       'Playbacks MP3 de acompanhamento organizados nas pastas',
       'Arquivos editáveis .mscz compatíveis com o Rubsax Transposer',
       'Disponível em Dó, Sib, Mib, Clave de Fá ou todas juntas',

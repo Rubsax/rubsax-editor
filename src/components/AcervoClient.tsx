@@ -1193,7 +1193,7 @@ export default function AcervoClient({
             <span>
               <strong className="text-zinc-200">Uso pessoal e intransferível:</strong> as pastas
               são liberadas em modo Leitor exclusivamente para a sua conta Google. Não repasse os
-              arquivos a terceiros — assim você apoia as atualizações semanais contínuas do acervo.
+              arquivos a terceiros — assim você apoia as atualizações contínuas do acervo.
             </span>
           </div>
         </section>

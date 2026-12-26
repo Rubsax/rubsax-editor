@@ -239,7 +239,7 @@ export async function sendAcervoWelcomeOrRenewalEmail(params: {
       </a>
     </div>
     <p style="margin:18px 0 0 0;padding:12px 14px;background-color:#111827;border-left:3px solid #f59e0b;border-radius:6px;font-size:12px;color:#a1a1aa;">
-      <strong style="color:#e4e4e7;">Uso pessoal e intransferível:</strong> este acesso é exclusivo da sua conta Google. Não repasse os arquivos a terceiros — assim você apoia as atualizações semanais contínuas do Acervo Rubsax.
+      <strong style="color:#e4e4e7;">Uso pessoal e intransferível:</strong> este acesso é exclusivo da sua conta Google. Não repasse os arquivos a terceiros — assim você apoia as atualizações contínuas do Acervo Rubsax.
     </p>
   `;
 

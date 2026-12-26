@@ -152,13 +152,14 @@ export const ACERVO_PACKS: AcervoPackMeta[] = [
     slug: 'harpa',
     name: 'Megapack Harpa Cristã',
     shortName: 'Harpa Cristã',
-    description: '636 hinos completos em PDF, playback MP3 e editável .mscz.',
+    description:
+      'Hinos da Harpa Cristã em PDF, playback MP3 e editável .mscz (confira a lista no Catálogo).',
   },
   {
     slug: 'gospel',
     name: 'Coleção Gospel',
     shortName: 'Coleção Gospel',
-    description: 'Louvores atuais e clássicos com atualizações semanais.',
+    description: 'Louvores atuais e clássicos em constante expansão.',
   },
   {
     slug: 'geral',
