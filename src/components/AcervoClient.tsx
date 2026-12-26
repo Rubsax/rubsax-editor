@@ -860,7 +860,7 @@ export default function AcervoClient({
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn overscroll-y-none"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
         onClick={() => {
           setPixCharge(null);
           setPixStatus('idle');
@@ -2199,7 +2199,7 @@ export default function AcervoClient({
       {/* Modal rápido de conferência final antes de abrir pagamento */}
       {confirmModal && selectedPlanSlug && activePlanObj && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn overscroll-y-none"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
           onClick={() => setConfirmModal(null)}
         >
           <div

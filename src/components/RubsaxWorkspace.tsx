@@ -114,6 +114,11 @@ function yieldToMainThread(): Promise<void> {
   });
 }
 
+function scrollViewportToTop(): void {
+  if (typeof window === 'undefined') return;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   let binary = '';
   const bytes = new Uint8Array(buffer);
@@ -704,6 +709,7 @@ export default function RubsaxWorkspace() {
       if (openingRecentHash || isLoadingFile) return;
       setUploadError(null);
       setOpeningRecentHash(key);
+      scrollViewportToTop();
       try {
         await yieldToMainThread();
         const restoredHash = await restoreSessionObject(project, {
@@ -859,6 +865,7 @@ export default function RubsaxWorkspace() {
 
       isUploadingLockRef.current = true;
       setIsLoadingFile(true);
+      scrollViewportToTop();
       try {
         await yieldToMainThread();
         const computedHash = await computeFileSha256Hex(arrayBuf);
@@ -1018,6 +1025,7 @@ export default function RubsaxWorkspace() {
         setLoadingReason('initial');
         if (typeof window !== 'undefined') {
           window.history.replaceState(null, '', '/editor');
+          window.requestAnimationFrame(() => scrollViewportToTop());
         }
         setRenderVersion((v) => v + 1);
       } catch (err: unknown) {
@@ -1058,6 +1066,7 @@ export default function RubsaxWorkspace() {
     if (isLoadingDemo || isUploadingLockRef.current || isLoadingFile) return;
     setUploadError(null);
     setIsLoadingDemo(true);
+    scrollViewportToTop();
     try {
       const res = await fetch(DEMO_SCORE_PUBLIC_URL, { cache: 'force-cache' });
       if (!res.ok) {
@@ -2042,6 +2051,11 @@ export default function RubsaxWorkspace() {
 
     if (!isBusyOperation) return;
 
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehaviorY;
+    const prevBodyOverscroll = document.body.style.overscrollBehaviorY;
+    document.documentElement.style.overscrollBehaviorY = 'none';
+    document.body.style.overscrollBehaviorY = 'none';
+
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
@@ -2049,6 +2063,8 @@ export default function RubsaxWorkspace() {
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
+      document.documentElement.style.overscrollBehaviorY = prevHtmlOverscroll;
+      document.body.style.overscrollBehaviorY = prevBodyOverscroll;
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [
@@ -2061,7 +2077,7 @@ export default function RubsaxWorkspace() {
   ]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-studio-950 text-zinc-100 selection:bg-sax-500 selection:text-studio-950 overscroll-y-none">
+    <div className="min-h-screen flex flex-col bg-studio-950 text-zinc-100 selection:bg-sax-500 selection:text-studio-950">
       {/* Input oculto global de Upload */}
       <input
         ref={fileInputRef}
@@ -4797,7 +4813,7 @@ export default function RubsaxWorkspace() {
           </aside>
 
           {/* ÁREA PRINCIPAL DE VISUALIZAÇÃO DA PARTITURA (Motor Vetorial MuseScore SVG) */}
-          <main className="flex-1 flex flex-col order-1 lg:order-2 min-h-[54vh] lg:h-[calc(100vh-68px)] overflow-hidden overscroll-y-none">
+          <main className="flex-1 flex flex-col order-1 lg:order-2 min-h-[54vh] lg:h-[calc(100vh-68px)] overflow-hidden">
             {isLoadingFile ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-zinc-400 overscroll-y-none touch-none">
                 <Loader2 className="w-8 h-8 text-sax-400 animate-spin" />

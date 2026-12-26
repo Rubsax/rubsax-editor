@@ -456,8 +456,8 @@ export default function ScoreViewer({
       ref={viewerRootRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 bg-[#0b0f19] flex flex-col w-full h-full overscroll-y-none'
-          : 'flex flex-col h-full w-full relative overscroll-y-none'
+          ? 'fixed inset-0 z-50 bg-[#0b0f19] flex flex-col w-full h-full'
+          : 'flex flex-col h-full w-full relative'
       }
     >
       {/* OVERLAY CENTRALIZADO NA ÁREA DA PARTITURA */}
@@ -762,7 +762,7 @@ export default function ScoreViewer({
       <div
         ref={scrollContainerRef}
         onScroll={handleScrollTrackPage}
-        className={`flex-1 overflow-auto overscroll-y-contain p-2 sm:p-5 flex flex-col items-center ${
+        className={`flex-1 overflow-auto p-2 sm:p-5 flex flex-col items-center ${
           isFullscreen ? 'bg-[#0b0f19]' : 'bg-studio-950/90'
         }`}
       >
