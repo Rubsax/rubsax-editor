@@ -11,6 +11,7 @@ import {
   resolveAuthorizedFolders,
 } from '@/lib/acervo';
 import { getMasterPastaConfig } from '@/lib/acervo-server';
+import type { PlatformFeedbackRow } from '@/lib/feedbacks';
 import { getAppSettings } from '@/lib/settings';
 import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
 import { getServerSessionUser, isAdminEmail } from '@/lib/supabase/server';
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const [settings, plansRes, profileRes, subsRes] = await Promise.all([
+    const [settings, plansRes, profileRes, subsRes, feedbackRes] = await Promise.all([
       getAppSettings(),
       supabaseAdminFetch(
         '/rest/v1/acervo_planos?select=*&active=eq.true&order=sort_order.asc',
@@ -61,7 +62,20 @@ export async function GET(req: NextRequest) {
         )}&order=updated_at.desc&limit=5`,
         { method: 'GET' }
       ).catch(() => null),
+      supabaseAdminFetch(
+        `/rest/v1/platform_feedbacks?select=*&user_id=eq.${encodeURIComponent(
+          userId
+        )}&limit=1`,
+        { method: 'GET' }
+      ).catch(() => null),
     ]);
+
+    const feedbackRows =
+      feedbackRes && feedbackRes.ok
+        ? ((await feedbackRes.json()) as PlatformFeedbackRow[])
+        : [];
+    const targetFeedback =
+      Array.isArray(feedbackRows) && feedbackRows[0] ? feedbackRows[0] : null;
 
     const profileRows =
       profileRes && profileRes.ok
@@ -153,6 +167,7 @@ export async function GET(req: NextRequest) {
         email: targetProfile.email || '',
         full_name: targetProfile.full_name || null,
       },
+      previewFeedback: targetFeedback,
       isDev: false,
       plans,
       acervoConfig: settings.acervo_config,

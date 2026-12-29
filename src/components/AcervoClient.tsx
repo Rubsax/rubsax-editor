@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import AuthModal from './AuthModal';
 import { useAuth } from './AuthProvider';
+import FeedbackFormPanel from './FeedbackFormPanel';
 import {
   ACERVO_BASE_TUNINGS,
   ACERVO_PACKS,
@@ -28,6 +29,7 @@ import {
   isValidPlanSlug,
   validateAndNormalizeGoogleDriveEmail,
 } from '@/lib/acervo';
+import type { PlatformFeedbackRow } from '@/lib/feedbacks';
 import { extractYouTubeVideoId, getYouTubeEmbedUrl } from '@/lib/youtube';
 import {
   AlertCircle,
@@ -49,6 +51,7 @@ import {
   Loader2,
   LogIn,
   Mail,
+  MessageSquareHeart,
   Music,
   QrCode,
   RefreshCw,
@@ -73,6 +76,7 @@ interface AcervoMeResponse {
     avatar_url: string | null;
   } | null;
   previewTarget?: AcervoPreviewTarget | null;
+  previewFeedback?: PlatformFeedbackRow | null;
   isDev: boolean;
   plans: AcervoPlanoRow[];
   acervoConfig: AcervoConfig;
@@ -243,6 +247,7 @@ export default function AcervoClient({
 
   const [endingTest, setEndingTest] = useState<boolean>(false);
   const [previewTarget, setPreviewTarget] = useState<AcervoPreviewTarget | null>(null);
+  const [previewFeedback, setPreviewFeedback] = useState<PlatformFeedbackRow | null>(null);
   const isReadOnlyPreview = Boolean(previewTarget);
   const [firstAccessOpen, setFirstAccessOpen] = useState<boolean>(true);
 
@@ -296,6 +301,7 @@ export default function AcervoClient({
       const data = (await res.json()) as AcervoMeResponse;
 
       setPreviewTarget(data.previewTarget || null);
+      setPreviewFeedback(data.previewFeedback || null);
       if (Array.isArray(data.plans) && data.plans.length > 0) {
         setPlans(data.plans);
       }
@@ -1682,6 +1688,25 @@ export default function AcervoClient({
             )}
           </form>
         </div>
+
+        {/* Seção de Avaliação / Feedback da Plataforma */}
+        <section className="rounded-3xl bg-studio-900 border border-zinc-800 p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+              <MessageSquareHeart className="w-5 h-5 text-sax-400" />
+              <span>Avaliar a Plataforma</span>
+            </h3>
+            <span className="text-[11px] font-semibold text-zinc-400">
+              Também disponível em Minha Conta → Avaliar
+            </span>
+          </div>
+          <FeedbackFormPanel
+            userName={previewTarget?.full_name || ctxUser?.full_name}
+            isVerifiedSubscriber={true}
+            readOnlyPreview={isReadOnlyPreview}
+            previewFeedback={previewFeedback}
+          />
+        </section>
 
         {/* MODAL: TROCAR DE PLANO (UPGRADE / DOWNGRADE) */}
         {changePlanOpen && (

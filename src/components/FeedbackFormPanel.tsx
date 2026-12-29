@@ -18,11 +18,15 @@ import {
 interface FeedbackFormPanelProps {
   userName?: string | null;
   isVerifiedSubscriber?: boolean;
+  readOnlyPreview?: boolean;
+  previewFeedback?: PlatformFeedbackRow | null;
 }
 
 export default function FeedbackFormPanel({
   userName,
   isVerifiedSubscriber = false,
+  readOnlyPreview = false,
+  previewFeedback = null,
 }: FeedbackFormPanelProps) {
   const [loading, setLoading] = useState(true);
   const [tableMissing, setTableMissing] = useState(false);
@@ -42,6 +46,27 @@ export default function FeedbackFormPanel({
   } | null>(null);
 
   useEffect(() => {
+    if (readOnlyPreview) {
+      setTableMissing(false);
+      if (previewFeedback) {
+        setExisting(previewFeedback);
+        setRating(previewFeedback.rating || 0);
+        setInstrument(previewFeedback.instrument || '');
+        setComment(previewFeedback.comment || '');
+        setAllowPublic(Boolean(previewFeedback.allow_public));
+        setDisplayAnonymous(Boolean(previewFeedback.display_anonymous));
+      } else {
+        setExisting(null);
+        setRating(0);
+        setInstrument('');
+        setComment('');
+        setAllowPublic(false);
+        setDisplayAnonymous(false);
+      }
+      setLoading(false);
+      return;
+    }
+
     let active = true;
     const loadExisting = async () => {
       setLoading(true);
@@ -72,7 +97,7 @@ export default function FeedbackFormPanel({
     return () => {
       active = false;
     };
-  }, []);
+  }, [readOnlyPreview, previewFeedback]);
 
   const effectiveDisplayRating = hoverRating || rating;
   const isEligibleForPublic = rating >= 3;
@@ -85,6 +110,7 @@ export default function FeedbackFormPanel({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnlyPreview) return;
     setStatusMsg(null);
 
     if (rating < 1 || rating > 5) {
@@ -175,6 +201,17 @@ export default function FeedbackFormPanel({
         )}
       </div>
 
+      {readOnlyPreview && (
+        <div className="p-3.5 rounded-xl bg-sky-950/50 border border-sky-500/40 text-sky-200 text-xs flex items-center gap-2">
+          <Lock className="w-4 h-4 text-sky-400 shrink-0" />
+          <span>
+            Modo visualização Admin (somente leitura) — exibindo exatamente como este assinante
+            vê a seção de avaliação.
+            {!previewFeedback ? ' (Este assinante ainda não enviou uma avaliação.)' : ''}
+          </span>
+        </div>
+      )}
+
       {tableMissing && (
         <div className="p-3.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs">
           O sistema de avaliações está sendo preparado no banco de dados. Assim que ativado, você
@@ -213,15 +250,19 @@ export default function FeedbackFormPanel({
                 <button
                   key={starValue}
                   type="button"
-                  onMouseEnter={() => setHoverRating(starValue)}
+                  disabled={readOnlyPreview}
+                  onMouseEnter={() => {
+                    if (!readOnlyPreview) setHoverRating(starValue);
+                  }}
                   onClick={() => {
+                    if (readOnlyPreview) return;
                     setRating(starValue);
                     if (starValue < 3) {
                       setAllowPublic(false);
                       setDisplayAnonymous(false);
                     }
                   }}
-                  className="p-1.5 rounded-xl hover:bg-zinc-800/70 transition-transform active:scale-90 focus:outline-none focus:ring-2 focus:ring-sax-500/60"
+                  className="p-1.5 rounded-xl hover:bg-zinc-800/70 transition-transform active:scale-90 focus:outline-none focus:ring-2 focus:ring-sax-500/60 disabled:cursor-not-allowed disabled:opacity-75"
                   aria-label={`${starValue} ${starValue === 1 ? 'estrela' : 'estrelas'} - ${FEEDBACK_RATING_LABELS[starValue]}`}
                 >
                   <Star
@@ -251,10 +292,11 @@ export default function FeedbackFormPanel({
         <input
           type="text"
           maxLength={60}
+          disabled={readOnlyPreview}
           value={instrument}
           onChange={(e) => setInstrument(e.target.value)}
           placeholder="Ex.: Sax Alto, Trompete, Flauta Transversal, Trombone..."
-          className="w-full px-3.5 py-2.5 rounded-xl bg-studio-950 border border-zinc-700 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-sax-500"
+          className="w-full px-3.5 py-2.5 rounded-xl bg-studio-950 border border-zinc-700 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-sax-500 disabled:opacity-60 disabled:cursor-not-allowed"
         />
       </label>
 
@@ -271,10 +313,11 @@ export default function FeedbackFormPanel({
         <textarea
           rows={4}
           maxLength={600}
+          disabled={readOnlyPreview}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="Conte o que você achou das partituras, do Transposer ou o que podemos melhorar..."
-          className="w-full px-3.5 py-2.5 rounded-xl bg-studio-950 border border-zinc-700 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-sax-500 resize-y"
+          className="w-full px-3.5 py-2.5 rounded-xl bg-studio-950 border border-zinc-700 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-sax-500 resize-y disabled:opacity-60 disabled:cursor-not-allowed"
         />
       </label>
 
@@ -294,9 +337,10 @@ export default function FeedbackFormPanel({
           <label className="flex items-start gap-2.5 cursor-pointer">
             <input
               type="checkbox"
+              disabled={readOnlyPreview}
               checked={allowPublic}
               onChange={(e) => setAllowPublic(e.target.checked)}
-              className="mt-0.5 accent-[#D97706] w-4 h-4 shrink-0"
+              className="mt-0.5 accent-[#D97706] w-4 h-4 shrink-0 disabled:cursor-not-allowed"
             />
             <span className="text-zinc-200 leading-relaxed">
               <strong>Autorizo exibir minha avaliação na página inicial do Rubsax</strong> para
@@ -320,9 +364,10 @@ export default function FeedbackFormPanel({
                   <input
                     type="radio"
                     name="feedback-visibility"
+                    disabled={readOnlyPreview}
                     checked={!displayAnonymous}
                     onChange={() => setDisplayAnonymous(false)}
-                    className="accent-[#D97706]"
+                    className="accent-[#D97706] disabled:cursor-not-allowed"
                   />
                   <span>Exibir meu nome</span>
                 </label>
@@ -337,9 +382,10 @@ export default function FeedbackFormPanel({
                   <input
                     type="radio"
                     name="feedback-visibility"
+                    disabled={readOnlyPreview}
                     checked={displayAnonymous}
                     onChange={() => setDisplayAnonymous(true)}
-                    className="accent-[#D97706]"
+                    className="accent-[#D97706] disabled:cursor-not-allowed"
                   />
                   <span>Publicar como anônimo</span>
                 </label>
@@ -357,8 +403,8 @@ export default function FeedbackFormPanel({
       <div className="flex justify-end">
         <button
           type="submit"
-          disabled={saving || tableMissing}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg disabled:opacity-50 active:scale-[0.97] transition"
+          disabled={readOnlyPreview || saving || tableMissing}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sax-500 to-sax-600 hover:from-sax-400 hover:to-sax-500 text-studio-950 text-xs sm:text-sm font-extrabold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.97] transition"
         >
           {saving ? (
             <Loader2 className="w-4 h-4 animate-spin" />
