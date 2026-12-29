@@ -26,7 +26,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Guia de Uso & Perguntas Frequentes | Acervo Rubsax & Rubsax Transposer',
   description:
-    'Central de ajuda completa do Ecossistema Rubsax: assinatura mensal do Acervo no Google Drive (PDF, MP3 e .mscz), trocas, cancelamento e manual das 5 gavetas do Rubsax Transposer v1.4.',
+    'Central de ajuda completa do Ecossistema Rubsax: assinatura mensal do Acervo no Google Drive (PDF, MP3 para ensaio e .mscz), trocas, cancelamento e guia completo do Rubsax Transposer.',
   alternates: {
     canonical: 'https://app.rubsax.com.br/ajuda',
   },
@@ -65,8 +65,8 @@ export default async function AjudaPage() {
       category: '2. Liberação no Drive',
       question: 'Como e em quanto tempo recebo acesso às pastas no Google Drive?',
       answer: [
-        'Assim que o Mercado Pago confirma o pagamento (normalmente em poucos segundos no Pix ou logo após a autorização no Cartão), o sistema coloca sua assinatura na fila automática de sincronização com o Google Drive em permissão somente leitura (reader).',
-        'Você encontra o botão direto para abrir sua pasta dentro de /acervo e também recebe o link e as instruções por e-mail (enviado por contato@rubsax.com.br). Dentro de cada pasta estão as partituras em PDF, os playbacks em MP3 e os arquivos editáveis .mscz.',
+        'Assim que o Mercado Pago confirma o pagamento (normalmente em poucos segundos no Pix ou logo após a autorização no Cartão), o sistema libera automaticamente sua assinatura no Google Drive em permissão somente leitura.',
+        'Você encontra o botão direto para abrir sua pasta na área Meu Acervo e também recebe o link e as instruções por e-mail (enviado por contato@rubsax.com.br). Dentro de cada pasta estão as partituras em PDF, os playbacks em MP3 para ensaio e os arquivos editáveis .mscz.',
       ],
     },
     {
@@ -74,7 +74,7 @@ export default async function AjudaPage() {
       category: '3. Níveis Essencial, Completo e Master',
       question: 'Qual é a diferença entre os planos Essencial, Completo e Master?',
       answer: [
-        'Essencial: 1 pacote à escolha (Harpa Cristã, Coleção Gospel ou Repertório Geral) + 1 afinação à escolha (Dó, Sib, Mib ou Clave de Fá).',
+        'Essencial: 1 pacote à escolha (Harpa Cristã, Coleção Gospel ou Repertório Geral) + 1 afinação à escolha (Dó, Sib, Mib ou Sib Clave de Fá).',
         'Completo: 1 pacote à escolha + todas as 4 afinações juntas (ideal para quem toca mais de um instrumento ou lidera ministério).',
         'Master: os 3 pacotes completos em todas as 4 afinações, reunidos em um único link principal do Google Drive para facilitar o acesso e o e-mail de boas-vindas. Os 3 níveis incluem o Rubsax Transposer PRO sem custo extra.',
       ],
@@ -85,8 +85,8 @@ export default async function AjudaPage() {
       question:
         'Posso trocar meu pacote, afinação ou e-mail Google? Como funciona o intervalo de 30 dias?',
       answer: [
-        `Sim! No painel /acervo você pode atualizar o e-mail Google vinculado (intervalo mínimo de ${emailCooldownDays} dias entre trocas) e, nos planos Essencial e Completo, trocar o pacote ou a afinação (intervalo mínimo de ${selectionCooldownDays} dias entre trocas). Ao trocar, o sistema agenda a revogação da pasta/e-mail anterior e a liberação da nova seleção automaticamente.`,
-        'Se quiser mudar de nível (por exemplo, subir de Essencial para Completo ou Master), use o botão "Trocar de Plano" em /acervo. A assinatura anterior no cartão é cancelada automaticamente somente após a confirmação da nova para evitar cobrança dupla.',
+        `Sim! Diretamente na sua área Meu Acervo você pode atualizar o e-mail Google vinculado (intervalo mínimo de ${emailCooldownDays} dias entre trocas) e, nos planos Essencial e Completo, trocar o pacote ou a afinação (intervalo mínimo de ${selectionCooldownDays} dias entre trocas). Ao trocar, o sistema substitui o acesso pela nova seleção automaticamente.`,
+        'Se quiser mudar de nível (por exemplo, subir de Essencial para Completo ou Master), use o botão "Trocar de Plano" em Meu Acervo. A assinatura anterior no cartão é cancelada automaticamente somente após a confirmação da nova para evitar cobrança dupla.',
       ],
     },
     {
@@ -95,9 +95,9 @@ export default async function AjudaPage() {
       question: `Como funcionam o cancelamento, a tolerância de ${graceDays} dias e o Pix 30 dias?`,
       answer: [
         annualEnabled
-          ? 'Não há fidelidade no plano mensal nem período de teste grátis (trial) no Acervo. Você também pode optar pelo ciclo anual (12 meses cobrados anualmente em parcela única com desconto). Em qualquer plano, cancelar a renovação em 1 clique dentro de /acervo mantém o acesso até o último dia do período já pago.'
-          : 'Não há plano anual ativo no momento, nem fidelidade ou período de teste grátis (trial) no Acervo. Você pode cancelar a renovação em 1 clique dentro de /acervo e continua com acesso às pastas e ao Transposer PRO até o último dia do ciclo já pago.',
-        `No Cartão de Crédito recorrente, se houver falha na renovação, você tem ${graceDays} dias de tolerância (past_due) para regularizar sem perder o acesso. ${
+          ? 'Não há fidelidade no plano mensal nem período de teste grátis no Acervo. Você também pode optar pelo ciclo anual (12 meses cobrados anualmente em parcela única com desconto). Em qualquer plano, cancelar a renovação em 1 clique dentro de Minha Conta mantém o acesso até o último dia do período já pago.'
+          : 'Não há plano anual ativo no momento, nem fidelidade ou período de teste grátis no Acervo. Você pode cancelar a renovação em 1 clique dentro de Minha Conta e continua com acesso às pastas e ao Transposer PRO até o último dia do ciclo já pago.',
+        `No Cartão de Crédito recorrente, se houver falha na renovação, você tem ${graceDays} dias de tolerância para regularizar sem perder o acesso. ${
           pixEnabled
             ? 'No Pix 30 dias não existe débito automático: enviamos lembretes por e-mail 3 dias antes e no dia do vencimento para renovar manualmente se quiser.'
             : 'Os pagamentos são processados com segurança via Mercado Pago, com avisos automáticos por e-mail.'
@@ -110,7 +110,7 @@ export default async function AjudaPage() {
       question:
         'Já comprei um pacote vitalício em rubsax.com.br ou sou Membro Nível 3 do YouTube. O que muda?',
       answer: [
-        'Nada é alterado ou removido! Compradores vitalícios da Loja Oficial (rubsax.com.br) e membros atuais Nível 3 do YouTube seguem protegidos em uma lista de exceção (whitelist) e nunca são afetados por revogações automáticas de assinatura.',
+        'Nada é alterado ou removido! Compradores vitalícios da Loja Oficial (rubsax.com.br) e membros atuais Nível 3 do YouTube seguem protegidos e nunca são afetados por cancelamentos ou vencimentos de assinatura.',
         'Os pacotes vitalícios (pagamento único sem mensalidade) continuam disponíveis normalmente na Loja Oficial para quem prefere adquirir sem assinatura.',
       ],
     },
@@ -123,7 +123,7 @@ export default async function AjudaPage() {
       question: 'Quais arquivos são aceitos e como funciona a lista de Projetos Recentes?',
       answer: [
         'O Rubsax Transposer aceita arquivos nativos do MuseScore (.mscz e .mscx) e arquivos MusicXML (.xml, .musicxml e .mxl) exportados do MuseScore 3/4, Finale ou Sibelius.',
-        'Ao abrir o site em uma nova aba, a tela de upload inicia limpa para economizar memória no celular. Logo abaixo, a seção "Projetos Recentes (neste dispositivo)" guarda até 5 arquivos salvos no navegador (IndexedDB) com botões "Abrir" e "Excluir" para você retomar sob demanda.',
+        'Ao abrir o editor em uma nova aba, a tela de envio inicia limpa para economizar memória no celular. Logo abaixo, a seção "Projetos Recentes (neste dispositivo)" guarda até 5 arquivos salvos diretamente no seu navegador com botões "Abrir" e "Excluir" para você retomar quando quiser.',
         'Se você recarregar a aba (F5) durante uma edição ativa ou fizer login pelo Google no meio do trabalho, sua partitura aberta é restaurada automaticamente sem perder suas edições.',
       ],
     },
@@ -144,7 +144,7 @@ export default async function AjudaPage() {
       question:
         'Quais instrumentos transpositores são reconhecidos e como editar cifras com as duas caixas?',
       answer: [
-        'A detecção agora é universal: o motor lê diretamente os parâmetros reais (<transpose>, transposeChromatic e transposeDiatonic) do arquivo .mscz/.mscx/.xml/.mxl para reconhecer Sib, Mib, Fá, Lá, Ré, Sol e qualquer outra afinação.',
+        'A detecção é automática: o sistema lê as configurações de afinação do próprio arquivo musical para reconhecer Sib, Mib, Fá, Lá, Ré, Sol e qualquer outra afinação.',
         'Quando há instrumento transpositor isolado na tela, você pode alternar entre "Tom Original (Piano)" e "Tom Escrito (<Afinação>)". Se houver mistura de instrumentos de afinações diferentes na Grade, a troca global é bloqueada com aviso e a referência permanece no Tom Original (Piano).',
         'Ao clicar em qualquer cifra da lista (recurso PRO), abrem-se as duas caixas simultaneamente: em cima "Editar todas iguais" (altera todas as ocorrências da cifra) e embaixo "Editar por compasso" (escolhe o compasso exato). Nenhuma edição altera a partitura até você clicar em "Aplicar".',
       ],
@@ -154,7 +154,7 @@ export default async function AjudaPage() {
       category: '4. Gaveta 3 — Cabeçalho & Confirmação antes do PDF',
       question: 'Por que os campos de cabeçalho agora têm botão "Aplicar"?',
       answer: [
-        'Na versão v1.4, digitar nos campos de Título, Subtítulo, Instrumento ou Tom para Piano não dispara renderizações pesadas a cada tecla. Enquanto houver texto não aplicado, o campo exibe a marcação "Não aplicado". Basta clicar em "Aplicar" (ou pressionar Enter) para enviar ao MuseScore.',
+        'Ao digitar nos campos de Título, Subtítulo, Instrumento ou Tom para Piano, a partitura não recarrega a cada tecla para manter tudo rápido e leve. Enquanto houver texto não aplicado, o campo exibe a marcação "Não aplicado". Basta clicar em "Aplicar" (ou pressionar Enter) para atualizar a folha.',
         'Se você clicar em "Exportar PDF" com alterações digitadas e ainda não aplicadas (em Textos ou Cifras), o Rubsax exibe uma janela listando exatamente onde há alteração pendente, permitindo clicar em "Aplicar tudo e Exportar PDF" ou "Voltar para revisar".',
       ],
     },
@@ -164,8 +164,8 @@ export default async function AjudaPage() {
       question:
         'O que mudou nas Quebras de Compasso/Página e no agrupamento de Pautas Duplas (Piano)?',
       answer: [
-        'Na gaveta Sistema, "Quebra de Compasso" e a nova "Quebra de Página" estão organizadas em subgavetas retráteis (accordion) e agora são liberadas também para Visitante e Modo Gratuito (iniciando em modo Automático, enquanto o Tamanho da Pauta/Escala continua exclusivo PRO).',
-        'Na gaveta Pautas Internas (PRO), descontinuamos o filtro que ocultava a 2ª pauta semelhante, garantindo 100% das partes orquestrais disponíveis. Além disso, pautas entrelaçadas de um mesmo instrumento — como Piano (Clave de Sol + Clave de Fá) — agora aparecem agrupadas como uma única opção ("Piano (Pauta Dupla)") e nunca são separadas.',
+        'Na área Sistema, "Quebra de Compasso" e "Quebra de Página" ficam organizadas em painéis expansíveis e também estão liberadas para Visitante e Modo Gratuito (iniciando em modo Automático, enquanto o Tamanho da Pauta/Escala continua exclusivo PRO).',
+        'Na área Pautas Internas (PRO), todas as partes do arranjo ficam disponíveis. Além disso, pautas entrelaçadas de um mesmo instrumento — como Piano (Clave de Sol + Clave de Fá) — aparecem agrupadas como uma única opção ("Piano (Pauta Dupla)") e nunca são separadas.',
       ],
     },
     {
@@ -174,8 +174,8 @@ export default async function AjudaPage() {
       question: `Como funciona o limite do Modo Gratuito (${cooldownLabel}) e o aviso de múltiplos instrumentos?`,
       answer: [
         `Com uma conta gratuita conectada, você tem 1 música grátis a cada ${cooldownLabel} com ${freeHours}h para editar e baixar o PDF completo (com rodapé discreto do modo gratuito). Nos modos Visitante e Gratuito, é exibida apenas a 1ª parte (ou o Piano Pauta Dupla completo) e, se o arquivo tiver mais instrumentos, um aviso discreto informa o total de partes disponíveis nos planos PRO.`,
-        `Após usar o passe gratuito, um contador regressivo mostra no painel (/conta) e no topo do editor "Sua partitura volta a ficar grátis em X dias" — mudando automaticamente para horas e minutos nas últimas 24 horas.`,
-        `Confira todos os valores, comparativo detalhado e contratação na página Nossos Planos (/planos). Todos os pagamentos são processados via Mercado Pago com garantia legal de 7 dias.`,
+        `Após usar o passe gratuito, um contador regressivo mostra em Minha Conta e no topo do editor "Sua partitura volta a ficar grátis em X dias" — mudando automaticamente para horas e minutos nas últimas 24 horas.`,
+        `Confira todos os valores, comparativo detalhado e contratação na página Planos. Todos os pagamentos são processados via Mercado Pago com garantia legal de 7 dias.`,
       ],
     },
   ];
@@ -249,7 +249,7 @@ export default async function AjudaPage() {
                   Guia de Uso &amp; Perguntas Frequentes
                 </h1>
                 <p className="text-[11px] text-zinc-400">
-                  Rubsax Transposer v1.4 — Manual rápido do estúdio e FAQ
+                  Rubsax Transposer — Guia rápido do estúdio e FAQ
                 </p>
               </div>
             </Link>
@@ -290,14 +290,14 @@ export default async function AjudaPage() {
         {/* Banner Hero */}
         <section className="rounded-3xl bg-gradient-to-br from-studio-900 via-studio-900 to-sax-500/10 border border-zinc-800 p-6 sm:p-8 shadow-2xl space-y-4">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sax-500/15 border border-sax-500/35 text-sax-300 text-[10px] font-bold uppercase tracking-wider">
-            Central de Ajuda Oficial • v2.0
+            Central de Ajuda Oficial
           </span>
           <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-            Ajuda do Acervo Rubsax &amp; Manual do Rubsax Transposer
+            Ajuda do Acervo Rubsax &amp; Guia do Rubsax Transposer
           </h2>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-3xl">
             Tire suas dúvidas sobre a assinatura mensal do <strong>Acervo Rubsax</strong> no Google
-            Drive ou consulte o guia completo do menu superior e das 5 gavetas do{' '}
+            Drive ou consulte o guia completo do menu superior e das ferramentas de edição do{' '}
             <strong>Rubsax Transposer</strong>.
           </p>
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -331,7 +331,7 @@ export default async function AjudaPage() {
               href="/acervo"
               className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sax-400 hover:text-sax-300"
             >
-              <span>Ir para /acervo</span>
+              <span>Abrir Meu Acervo</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -343,8 +343,8 @@ export default async function AjudaPage() {
                 <span>Escolha do Plano &amp; Conta Google</span>
               </div>
               <p className="text-zinc-400 leading-relaxed">
-                Em <strong>/acervo</strong>, escolha entre <strong>Essencial</strong>,{' '}
-                <strong>Completo</strong> ou <strong>Master</strong>, selecione pacote/afinação
+                Em <strong>Meu Acervo</strong>, escolha entre <strong>Essencial</strong>,{' '}
+                <strong>Completo</strong> ou <strong>Master</strong>, selecione pacote e afinação
                 conforme o nível e informe o <strong>e-mail Google</strong> que receberá acesso no
                 Google Drive.
               </p>
@@ -356,8 +356,8 @@ export default async function AjudaPage() {
                 <span>Acesso no Google Drive (Modo Leitor)</span>
               </div>
               <p className="text-zinc-400 leading-relaxed">
-                As pastas são liberadas exclusivamente para sua conta em modo somente leitura (
-                <code className="text-sax-300">reader</code>), com PDF, playback MP3 e editável{' '}
+                As pastas são liberadas exclusivamente para sua conta em modo somente leitura, com
+                PDF, playback MP3 para ensaio e editável{' '}
                 <code className="text-sax-300">.mscz</code>. Licença pessoal: não compartilhe links
                 ou arquivos com terceiros.
               </p>
@@ -370,8 +370,8 @@ export default async function AjudaPage() {
               </div>
               <p className="text-zinc-400 leading-relaxed">
                 Com assinatura ativa (ou dentro do período pago / tolerância), sua mesma conta
-                libera automaticamente o acesso PRO completo em <strong>/editor</strong> — todas as
-                5 gavetas, Tela Cheia e PDF limpo.
+                libera automaticamente o acesso PRO completo no <strong>Rubsax Transposer</strong>{' '}
+                — todas as ferramentas de edição, Tela Cheia e PDF limpo.
               </p>
             </div>
 
@@ -384,7 +384,7 @@ export default async function AjudaPage() {
                 Mensal sem fidelidade via Cartão recorrente (tolerância de {graceDays} dias)
                 {pixEnabled ? ' ou Pix 30 dias sem débito automático' : ''}. Trocas de e-mail ou
                 pacote/afinação seguem intervalo de {selectionCooldownDays} dias; cancelamento em 1
-                clique mantém o acesso até o fim do período pago.
+                clique em <strong>Minha Conta</strong> mantém o acesso até o fim do período pago.
               </p>
             </div>
           </div>
@@ -398,10 +398,10 @@ export default async function AjudaPage() {
           className="scroll-mt-24 pt-6 border-t border-zinc-800 space-y-2"
         >
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[10px] font-bold uppercase tracking-wider">
-            Documentação do Editor v1.4
+            Guia do Editor Online
           </span>
           <h2 className="text-lg sm:text-xl font-extrabold text-white">
-            Manual do Rubsax Transposer (/editor)
+            Guia do Rubsax Transposer
           </h2>
           <p className="text-xs sm:text-sm text-zinc-400">
             Consulte o funcionamento do menu superior, de cada uma das 5 gavetas de edição e as
@@ -422,10 +422,9 @@ export default async function AjudaPage() {
             <div className="p-3.5 rounded-2xl bg-studio-950/80 border border-zinc-800 space-y-1">
               <p className="font-bold text-white">Logo &amp; Navegação Rápida</p>
               <p className="text-zinc-400 leading-relaxed">
-                Clique na marca <strong>Rubsax</strong> para voltar à vitrine inicial (
-                <code className="text-sax-300">/</code>) e acesse o estúdio de transposição sempre
-                em <strong>Transposer</strong> (<code className="text-sax-300">/editor</code>). Ao
-                lado ficam os atalhos para <strong>Acervo</strong>, <strong>Planos</strong>,{' '}
+                Clique na marca <strong>Rubsax</strong> para voltar à página inicial e acesse o
+                estúdio de transposição sempre em <strong>Transposer</strong>. Ao lado ficam os
+                atalhos para <strong>Acervo</strong>, <strong>Planos</strong>,{' '}
                 <strong>Ajuda / FAQ</strong>, <strong>Catálogo</strong> e{' '}
                 <strong>Loja Oficial</strong>.
               </p>

@@ -28,7 +28,7 @@ export default function ContaPage() {
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [plansModalOpen, setPlansModalOpen] = useState<boolean>(false);
   const [initialPlan, setInitialPlan] = useState<PlanCheckoutKind | null>(null);
-  const [initialAccountTab, setInitialAccountTab] = useState<'account' | 'projects'>('account');
+  const [initialAccountTab, setInitialAccountTab] = useState<'account' | 'projects' | 'feedback'>('account');
   const [returnBanner, setReturnBanner] = useState<string | null>(null);
 
   const loadAccount = useCallback(async () => {
@@ -39,8 +39,11 @@ export default function ContaPage() {
     const syncReturnAndLoad = async () => {
       try {
         const params = new URLSearchParams(window.location.search);
-        if (params.get('aba') === 'projetos') {
+        const aba = params.get('aba');
+        if (aba === 'projetos') {
           setInitialAccountTab('projects');
+        } else if (aba === 'avaliar' || aba === 'feedback') {
+          setInitialAccountTab('feedback');
         }
         if (params.get('assinatura') === 'processando') {
           setSyncingReturn(true);
@@ -115,7 +118,16 @@ export default function ContaPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-8 space-y-4">
+      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-8 space-y-5">
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            Minha Conta — Central do Músico
+          </h1>
+          <p className="text-xs sm:text-sm text-zinc-400">
+            Gerencie seus planos do Acervo e do Transposer, retome projetos salvos e envie sua
+            avaliação.
+          </p>
+        </div>
         {returnBanner && (
           <div className="p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-xs sm:text-sm flex items-center gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />

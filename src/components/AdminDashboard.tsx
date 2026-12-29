@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import AdminCharts, { DailySeriesPoint, TxStatusCounts } from '@/components/AdminCharts';
 import AdminAcervoTab from '@/components/AdminAcervoTab';
+import AdminFeedbacksTab from '@/components/AdminFeedbacksTab';
 import SmartBackButton from '@/components/SmartBackButton';
 import type { AppSettings } from '@/lib/settings';
 import { DEFAULT_APP_SETTINGS } from '@/lib/settings';
@@ -17,6 +18,7 @@ import {
   Eye,
   FolderOpen,
   Loader2,
+  MessageSquareHeart,
   PlayCircle,
   RefreshCw,
   Save,
@@ -34,7 +36,7 @@ import {
   getTuningLabel,
 } from '@/lib/acervo';
 
-type AdminTab = 'overview' | 'settings' | 'users' | 'acervo' | 'system';
+type AdminTab = 'overview' | 'settings' | 'users' | 'acervo' | 'feedbacks' | 'system';
 type OverviewPeriod = '7' | '30' | '90' | 'all';
 type TxStatusFilter = 'all' | 'approved' | 'pending' | 'expired' | 'rejected';
 
@@ -42,12 +44,22 @@ interface OverviewMetrics {
   revenueToday: number;
   revenueMonth: number;
   revenueTotal: number;
+  netRevenueToday?: number;
+  netRevenueMonth?: number;
+  netRevenueTotal?: number;
+  feesToday?: number;
+  feesMonth?: number;
+  feesTotal?: number;
   transposerRevenueToday?: number;
   transposerRevenueMonth?: number;
   transposerRevenueTotal?: number;
+  transposerNetRevenueMonth?: number;
+  transposerNetRevenueTotal?: number;
   acervoRevenueToday?: number;
   acervoRevenueMonth?: number;
   acervoRevenueTotal?: number;
+  acervoNetRevenueMonth?: number;
+  acervoNetRevenueTotal?: number;
   acervoPaidCount?: number;
   singleRevenue: number;
   monthlyRevenue: number;
@@ -76,6 +88,9 @@ interface TransactionItem {
   kind_label?: string;
   payment_method?: 'pix' | 'card';
   amount_brl: number;
+  fee_brl?: number;
+  net_amount_brl?: number;
+  fee_source?: 'mp_api' | 'estimated';
   status: string;
   paid_at: string | null;
   created_at: string;
@@ -192,6 +207,11 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   const [configured, setConfigured] = useState<boolean>(true);
   const [expiredConstraintPending, setExpiredConstraintPending] =
     useState<boolean>(false);
+  const [feeColumnsPending, setFeeColumnsPending] = useState<boolean>(false);
+  const [paymentFeesInfo, setPaymentFeesInfo] = useState<{
+    pix_fee_percent: number;
+    card_fee_percent: number;
+  }>({ pix_fee_percent: 0.99, card_fee_percent: 4.98 });
   const [metrics, setMetrics] = useState<OverviewMetrics | null>(null);
   const [txCounts, setTxCounts] = useState<TxStatusCounts>({
     approved: 0,
@@ -240,6 +260,8 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
       const data = await res.json();
       setConfigured(data.configured !== false);
       setExpiredConstraintPending(Boolean(data.expiredConstraintPending));
+      setFeeColumnsPending(Boolean(data.feeColumnsPending));
+      if (data.paymentFees) setPaymentFeesInfo(data.paymentFees);
       setMetrics(data.metrics || null);
       if (data.txCounts) setTxCounts(data.txCounts);
       setDailySeries(data.dailySeries || []);
@@ -266,6 +288,10 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
           free_pass: {
             ...DEFAULT_APP_SETTINGS.free_pass,
             ...(data.settings.free_pass || {}),
+          },
+          payment_fees: {
+            ...DEFAULT_APP_SETTINGS.payment_fees,
+            ...(data.settings.payment_fees || {}),
           },
         });
       }
@@ -396,13 +422,29 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
   const handleExportTransactionsCsv = () => {
     downloadCsvPtBr(
       `rubsax-transacoes-${periodDays}d.csv`,
-      ['ID', 'Origem', 'Usuário', 'Tipo', 'Valor (BRL)', 'Status', 'MP Payment ID', 'Pago em', 'Criado em'],
+      [
+        'ID',
+        'Origem',
+        'Usuário',
+        'Tipo',
+        'Valor Bruto (BRL)',
+        'Taxa MP (BRL)',
+        'Valor Líquido (BRL)',
+        'Origem Taxa',
+        'Status',
+        'MP Payment ID',
+        'Pago em',
+        'Criado em',
+      ],
       allPeriodTransactions.map((t) => [
         t.id,
         t.source === 'acervo' ? 'Acervo' : 'Transposer',
         t.user_email,
         t.kind_label || t.kind,
         Number(t.amount_brl || 0).toFixed(2).replace('.', ','),
+        Number(t.fee_brl || 0).toFixed(2).replace('.', ','),
+        Number(t.net_amount_brl ?? t.amount_brl ?? 0).toFixed(2).replace('.', ','),
+        t.fee_source === 'mp_api' ? 'API Mercado Pago' : 'Estimada',
         t.status,
         t.mp_payment_id || '',
         t.paid_at ? new Date(t.paid_at).toLocaleString('pt-BR') : '',
@@ -544,6 +586,7 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
               { id: 'settings', label: 'Configurações Dinâmicas', icon: Sliders },
               { id: 'users', label: 'Usuários & Cortesias VIP', icon: Users },
               { id: 'acervo', label: 'Assinantes Acervo', icon: FolderOpen },
+              { id: 'feedbacks', label: 'Avaliações', icon: MessageSquareHeart },
               { id: 'system', label: 'Sistema & Saúde', icon: Server },
             ] as const
           ).map((item) => {
@@ -639,36 +682,59 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
               </div>
             )}
 
+            {feeColumnsPending && (
+              <div className="p-3.5 rounded-2xl bg-sky-950/40 border border-sky-500/40 text-sky-100 text-xs space-y-1">
+                <p className="font-bold">
+                  Receita Líquida ativa com taxas configuradas (Pix {paymentFeesInfo.pix_fee_percent}% • Cartão{' '}
+                  {paymentFeesInfo.card_fee_percent}%). Para também gravar o líquido exato retornado pela API do
+                  Mercado Pago nas próximas vendas, rode no SQL Editor do Supabase:
+                </p>
+                <pre className="p-2 rounded-lg bg-black/50 font-mono text-[11px] text-sky-100 overflow-x-auto">
+                  {`ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS mp_fee_brl numeric(10,2), ADD COLUMN IF NOT EXISTS net_amount_brl numeric(10,2);\nALTER TABLE public.assinaturas_acervo ADD COLUMN IF NOT EXISTS mp_fee_brl numeric(10,2), ADD COLUMN IF NOT EXISTS net_amount_brl numeric(10,2);\nALTER TABLE public.eventos_pagamento_acervo ADD COLUMN IF NOT EXISTS mp_fee_brl numeric(10,2), ADD COLUMN IF NOT EXISTS net_amount_brl numeric(10,2);`}
+                </pre>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800 space-y-1">
+              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800 space-y-1.5">
                 <span className="text-[11px] uppercase font-bold text-zinc-400">
-                  Receita Unificada (Hoje / Mês)
+                  Receita Hoje / Mês (Líquida vs Bruta)
                 </span>
                 <p className="text-xl font-extrabold text-emerald-400">
-                  {formatBRL(metrics?.revenueToday || 0)}
+                  {formatBRL(metrics?.netRevenueMonth ?? metrics?.revenueMonth ?? 0)}
+                  <span className="text-[10px] font-bold text-emerald-300/80 ml-1">líq. mês</span>
                 </p>
-                <p className="text-xs text-zinc-200 font-semibold">
-                  No mês: {formatBRL(metrics?.revenueMonth || 0)}
+                <p className="text-[11px] text-zinc-300">
+                  Bruta mês: <strong>{formatBRL(metrics?.revenueMonth || 0)}</strong> • Taxas:{' '}
+                  <span className="text-amber-300">-{formatBRL(metrics?.feesMonth || 0)}</span>
                 </p>
                 <p className="text-[11px] text-zinc-400">
-                  Acervo: <strong className="text-sax-300">{formatBRL(metrics?.acervoRevenueMonth || 0)}</strong> • Transposer:{' '}
-                  <strong className="text-sky-300">{formatBRL(metrics?.transposerRevenueMonth || 0)}</strong>
+                  Hoje: <strong className="text-emerald-300">{formatBRL(metrics?.netRevenueToday ?? metrics?.revenueToday ?? 0)}</strong> líq. ({formatBRL(metrics?.revenueToday || 0)} bruta)
+                </p>
+                <p className="text-[10px] text-zinc-500">
+                  Acervo líq.: {formatBRL(metrics?.acervoNetRevenueMonth ?? metrics?.acervoRevenueMonth ?? 0)} • Transposer líq.:{' '}
+                  {formatBRL(metrics?.transposerNetRevenueMonth ?? metrics?.transposerRevenueMonth ?? 0)}
                 </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800 space-y-1">
+              <div className="p-4 rounded-2xl bg-studio-900 border border-zinc-800 space-y-1.5">
                 <span className="text-[11px] uppercase font-bold text-zinc-400">
                   Receita Total Acumulada
                 </span>
                 <p className="text-xl font-extrabold text-sax-400">
-                  {formatBRL(metrics?.revenueTotal || 0)}
+                  {formatBRL(metrics?.netRevenueTotal ?? metrics?.revenueTotal ?? 0)}
+                  <span className="text-[10px] font-bold text-sax-300/80 ml-1">líquida</span>
                 </p>
                 <p className="text-[11px] text-zinc-300">
-                  Acervo ({metrics?.acervoPaidCount || 0}):{' '}
-                  <strong className="text-sax-300">{formatBRL(metrics?.acervoRevenueTotal || 0)}</strong>
+                  Bruta total: <strong>{formatBRL(metrics?.revenueTotal || 0)}</strong> • Taxas MP:{' '}
+                  <span className="text-amber-300">-{formatBRL(metrics?.feesTotal || 0)}</span>
                 </p>
                 <p className="text-[11px] text-zinc-400">
-                  Transposer: {formatBRL(metrics?.transposerRevenueTotal || 0)} (Avulsos:{' '}
+                  Acervo ({metrics?.acervoPaidCount || 0}):{' '}
+                  <strong className="text-sax-300">{formatBRL(metrics?.acervoRevenueTotal || 0)}</strong> bruta
+                </p>
+                <p className="text-[10px] text-zinc-500">
+                  Transposer: {formatBRL(metrics?.transposerRevenueTotal || 0)} bruta (Avulsos:{' '}
                   {metrics?.singleCount || 0} • Mensais:{' '}
                   {metrics?.transposerMonthlyCount ?? metrics?.monthlyCount ?? 0})
                 </p>
@@ -752,7 +818,7 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                       <tr>
                         <th className="px-3 py-2">Usuário</th>
                         <th className="px-3 py-2">Tipo</th>
-                        <th className="px-3 py-2">Valor</th>
+                        <th className="px-3 py-2">Bruto / Líquido</th>
                         <th className="px-3 py-2">Status</th>
                         <th className="px-3 py-2">Data</th>
                       </tr>
@@ -786,8 +852,21 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                                 </span>
                               </div>
                             </td>
-                            <td className="px-3 py-2 font-bold text-emerald-400 whitespace-nowrap">
-                              {formatBRL(Number(t.amount_brl || 0))}
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <div className="font-bold text-zinc-200">
+                                {formatBRL(Number(t.amount_brl || 0))}
+                              </div>
+                              <div
+                                className="text-[10px] font-semibold text-emerald-400"
+                                title={
+                                  t.fee_source === 'mp_api'
+                                    ? 'Valor líquido real informado pela API do Mercado Pago'
+                                    : `Valor líquido estimado (taxa configurada: ${t.payment_method === 'card' ? paymentFeesInfo.card_fee_percent : paymentFeesInfo.pix_fee_percent}%)`
+                                }
+                              >
+                                {formatBRL(Number(t.net_amount_brl ?? t.amount_brl ?? 0))} líq.
+                                {t.fee_source === 'mp_api' ? ' ✓' : ' ~'}
+                              </div>
                             </td>
                             <td className="px-3 py-2">{renderStatusBadge(t.status)}</td>
                             <td className="px-3 py-2 text-zinc-400 whitespace-nowrap">
@@ -1405,6 +1484,60 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
                 </div>
               </div>
 
+              {/* Taxas do Mercado Pago (Receita Líquida) */}
+              <div className="lg:col-span-2 p-5 rounded-2xl bg-studio-900 border border-sax-500/35 space-y-3 text-xs">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-sax-400">
+                  Taxas do Mercado Pago — Cálculo de Receita Líquida (payment_fees)
+                </h3>
+                <p className="text-zinc-400 leading-relaxed">
+                  Essas porcentagens são usadas para calcular a <strong>Receita Líquida</strong> e as{' '}
+                  <strong>Taxas MP</strong> no histórico e quando a venda ainda não possui valor líquido
+                  direto da API do Mercado Pago.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
+                  <label className="space-y-1">
+                    <span className="text-zinc-300 font-semibold">Taxa Pix (%)</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="30"
+                      value={settingsForm.payment_fees.pix_fee_percent}
+                      onChange={(e) =>
+                        setSettingsForm((s) => ({
+                          ...s,
+                          payment_fees: {
+                            ...s.payment_fees,
+                            pix_fee_percent: parseFloat(e.target.value) || 0,
+                          },
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-studio-950 border border-zinc-700 text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-zinc-300 font-semibold">Taxa Cartão de Crédito (%)</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="30"
+                      value={settingsForm.payment_fees.card_fee_percent}
+                      onChange={(e) =>
+                        setSettingsForm((s) => ({
+                          ...s,
+                          payment_fees: {
+                            ...s.payment_fees,
+                            card_fee_percent: parseFloat(e.target.value) || 0,
+                          },
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-studio-950 border border-zinc-700 text-white"
+                    />
+                  </label>
+                </div>
+              </div>
+
               {/* Vídeo Tutorial YouTube (Tela Inicial + Botão Tutorial no Topo) */}
               <div className="lg:col-span-2 p-5 rounded-2xl bg-studio-900 border border-zinc-800 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1730,7 +1863,10 @@ export default function AdminDashboard({ adminEmail }: { adminEmail: string }) {
         {/* ABA 4: ASSINANTES ACERVO */}
         {tab === 'acervo' && <AdminAcervoTab adminEmail={adminEmail} />}
 
-        {/* ABA 5: SISTEMA & SAÚDE */}
+        {/* ABA 5: AVALIAÇÕES & DEPOIMENTOS */}
+        {tab === 'feedbacks' && <AdminFeedbacksTab />}
+
+        {/* ABA 6: SISTEMA & SAÚDE */}
         {tab === 'system' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="p-5 rounded-2xl bg-studio-900 border border-zinc-800 space-y-3">

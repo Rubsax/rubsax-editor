@@ -3,24 +3,33 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { FreePassStatus } from '@/lib/access';
-import type { ActiveAcervoSummary } from '@/lib/acervo';
+import {
+  type ActiveAcervoSummary,
+  getPackLabel,
+  getTuningLabel,
+} from '@/lib/acervo';
 import { DEFAULT_APP_SETTINGS, type FreePassSettings } from '@/lib/settings';
 import type { SingleUnlockRow, SubscriptionRow } from '@/lib/supabase/admin';
 import type { ClientAuthUser } from '@/lib/supabase/client';
 import type { SavedWorkspaceSession } from '@/lib/workspace-storage';
+import FeedbackFormPanel from './FeedbackFormPanel';
 import FreePassCountdown from './FreePassCountdown';
 import RecentProjectsPanel from './RecentProjectsPanel';
 import {
   AlertTriangle,
+  ArrowRight,
   Ban,
+  Check,
   CheckCircle2,
   Clock,
   Crown,
   FolderOpen,
   Loader2,
   LogOut,
+  MessageSquareHeart,
   QrCode,
   ShieldAlert,
+  Sliders,
   Sparkles,
   Trash2,
   User,
@@ -37,7 +46,7 @@ interface AccountModalProps {
   activeSingleUnlocks: SingleUnlockRow[];
   freePassSettings?: FreePassSettings;
   freePassStatus?: FreePassStatus | null;
-  initialTab?: 'account' | 'projects';
+  initialTab?: 'account' | 'projects' | 'feedback';
   recentProjectsOverride?: SavedWorkspaceSession[];
   onOpenRecentProject?: (proj: SavedWorkspaceSession) => void;
   onRecentProjectsChanged?: (updated: SavedWorkspaceSession[]) => void;
@@ -80,11 +89,16 @@ export function AccountPanelContent({
   onRenewMonthlyPix,
 }: Omit<AccountModalProps, 'open' | 'onClose'>) {
   const effectiveFreePass = freePassSettings || DEFAULT_APP_SETTINGS.free_pass;
-  const [activeTab, setActiveTab] = useState<'account' | 'projects'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'account' | 'projects' | 'feedback'>(initialTab);
   const [confirmCancelSub, setConfirmCancelSub] = useState<boolean>(false);
   const [cancellingSub, setCancellingSub] = useState<boolean>(false);
   const [cancelMsg, setCancelMsg] = useState<string | null>(null);
   const [cancelErr, setCancelErr] = useState<string | null>(null);
+
+  const [confirmCancelAcervo, setConfirmCancelAcervo] = useState<boolean>(false);
+  const [cancellingAcervo, setCancellingAcervo] = useState<boolean>(false);
+  const [cancelAcervoMsg, setCancelAcervoMsg] = useState<string | null>(null);
+  const [cancelAcervoErr, setCancelAcervoErr] = useState<string | null>(null);
 
   const [confirmStep, setConfirmStep] = useState<0 | 1 | 2>(0);
   const [deleting, setDeleting] = useState<boolean>(false);
@@ -131,6 +145,30 @@ export function AccountPanelContent({
       onSubscriptionUpdated?.();
     } finally {
       setCancellingSub(false);
+    }
+  };
+
+  const handleCancelAcervoSubscription = async () => {
+    setCancellingAcervo(true);
+    setCancelAcervoErr(null);
+    setCancelAcervoMsg(null);
+    try {
+      const res = await fetch('/api/acervo/cancel', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCancelAcervoErr(data.error || 'Erro ao cancelar assinatura do Acervo.');
+        return;
+      }
+      const untilLabel = data.accessUntil
+        ? new Date(data.accessUntil).toLocaleDateString('pt-BR')
+        : 'o fim do período atual';
+      setCancelAcervoMsg(
+        `Renovação do Acervo cancelada. Seu acesso às pastas e ao Transposer PRO permanece ativo até ${untilLabel}.`
+      );
+      setConfirmCancelAcervo(false);
+      onSubscriptionUpdated?.();
+    } finally {
+      setCancellingAcervo(false);
     }
   };
 
@@ -189,31 +227,31 @@ export function AccountPanelContent({
         </button>
       </div>
 
-      {/* Abas da Área do Cliente: Plano & Conta vs. Meus Projetos */}
-      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-studio-950 border border-zinc-800">
+      {/* Abas da Área do Cliente: Planos & Conta | Meus Projetos | Avaliar */}
+      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-studio-950 border border-zinc-800">
         <button
           type="button"
           onClick={() => setActiveTab('account')}
-          className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all duration-75 touch-manipulation ${
+          className={`py-2 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all duration-75 touch-manipulation ${
             activeTab === 'account'
               ? 'bg-[#D97706] text-studio-950 shadow-sm'
               : 'text-zinc-300 hover:bg-zinc-900'
           }`}
         >
-          <Crown className="w-3.5 h-3.5" />
-          <span>Meu Plano &amp; Conta</span>
+          <Crown className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Meus Planos</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('projects')}
-          className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all duration-75 touch-manipulation ${
+          className={`py-2 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all duration-75 touch-manipulation ${
             activeTab === 'projects'
               ? 'bg-[#D97706] text-studio-950 shadow-sm'
               : 'text-zinc-300 hover:bg-zinc-900'
           }`}
         >
-          <FolderOpen className="w-3.5 h-3.5" />
-          <span>Meus Projetos</span>
+          <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Projetos</span>
           {recentProjectsOverride && recentProjectsOverride.length > 0 && (
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
@@ -226,6 +264,18 @@ export function AccountPanelContent({
             </span>
           )}
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('feedback')}
+          className={`py-2 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all duration-75 touch-manipulation ${
+            activeTab === 'feedback'
+              ? 'bg-[#D97706] text-studio-950 shadow-sm'
+              : 'text-zinc-300 hover:bg-zinc-900'
+          }`}
+        >
+          <MessageSquareHeart className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Avaliar</span>
+        </button>
       </div>
 
       {activeTab === 'projects' ? (
@@ -234,96 +284,279 @@ export function AccountPanelContent({
           onOpenProject={onOpenRecentProject}
           onProjectsChanged={onRecentProjectsChanged}
         />
+      ) : activeTab === 'feedback' ? (
+        <FeedbackFormPanel
+          userName={user.full_name}
+          isVerifiedSubscriber={Boolean(activeAcervoSubscription || activeSubscription)}
+        />
       ) : (
         <>
-      {/* Plano Atual */}
-      <div className="p-4 rounded-2xl bg-studio-950 border border-zinc-800 space-y-3">
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-sax-400">
-          Status do Seu Plano
-        </span>
-
-        {cancelMsg && (
-          <div className="p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{cancelMsg}</span>
-          </div>
-        )}
-
-        {cancelErr && (
-          <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs">
-            {cancelErr}
-          </div>
-        )}
-
-        {isDev ? (
-          <div className="flex items-center gap-2 text-sax-300 font-bold">
-            <Crown className="w-4 h-4 text-sax-400" />
-            <span>Modo Dev (Acesso Irrestrito do Proprietário)</span>
-          </div>
-        ) : activeAcervoSubscription ? (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-emerald-400 font-extrabold">
-                <Crown className="w-4 h-4" />
-                <span>
-                  Assinante Acervo Rubsax ({activeAcervoSubscription.planName}) — Transposer PRO Liberado
-                </span>
-              </div>
-              {activeAcervoSubscription.effectiveEndsAt && (
-                <p className="text-xs text-zinc-400">
-                  {activeAcervoSubscription.status === 'past_due'
-                    ? 'Em período de tolerância até: '
-                    : 'Acesso liberado até: '}
-                  <strong className="text-zinc-200">
-                    {new Date(activeAcervoSubscription.effectiveEndsAt).toLocaleDateString('pt-BR')}
-                  </strong>
-                </p>
-              )}
-              <p className="text-xs text-zinc-400">
-                Seu plano do Acervo libera automaticamente todos os recursos PRO do Rubsax Transposer.
-              </p>
-            </div>
-            <Link
-              href="/acervo"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sax-500/20 hover:bg-sax-500/30 border border-sax-500/40 text-sax-300 text-xs font-extrabold transition"
-            >
+      {/* Painel Unificado: 1. Acervo Rubsax | 2. Rubsax Transposer */}
+      <div className="grid grid-cols-1 gap-3.5">
+        {/* Card 1: Acervo Rubsax (Partituras no Google Drive) */}
+        <div
+          className={`p-4 sm:p-5 rounded-2xl border space-y-3 ${
+            activeAcervoSubscription
+              ? 'bg-gradient-to-br from-sax-500/10 via-studio-950 to-studio-950 border-sax-500/45'
+              : 'bg-studio-950 border-zinc-800'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-sax-400">
               <FolderOpen className="w-3.5 h-3.5" />
-              <span>Gerenciar Meu Acervo</span>
-            </Link>
+              <span>Acervo Rubsax • Partituras no Drive</span>
+            </span>
+            {activeAcervoSubscription ? (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  activeAcervoSubscription.status === 'canceled'
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                    : activeAcervoSubscription.status === 'past_due'
+                    ? 'bg-red-500/15 text-red-300 border-red-500/40'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                }`}
+              >
+                {activeAcervoSubscription.status === 'canceled'
+                  ? 'Cancelado (com acesso)'
+                  : activeAcervoSubscription.status === 'past_due'
+                  ? 'Pagamento pendente'
+                  : 'Ativo'}
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-800 text-zinc-400 border border-zinc-700">
+                Não contratado
+              </span>
+            )}
           </div>
-        ) : activeSubscription ? (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-emerald-400 font-extrabold">
-                <Crown className="w-4 h-4" />
-                <span>
-                  {activeSubscription.plan_type === 'manual_vip'
-                    ? 'Acesso VIP Ativo (Cortesia)'
-                    : activeSubscription.plan_type === 'monthly_pix'
-                    ? 'Plano Mensal Completo (Pix 30 dias)'
-                    : 'Assinante Mensal Completo (Cartão Recorrente)'}
-                </span>
+
+          {cancelAcervoMsg && (
+            <div className="p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{cancelAcervoMsg}</span>
+            </div>
+          )}
+
+          {cancelAcervoErr && (
+            <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs">
+              {cancelAcervoErr}
+            </div>
+          )}
+
+          {activeAcervoSubscription ? (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <p className="text-sm font-extrabold text-white">
+                  Plano {activeAcervoSubscription.planName}
+                </p>
+                <p className="text-xs text-zinc-300">
+                  {getPackLabel(activeAcervoSubscription.selectedPack)} •{' '}
+                  {getTuningLabel(activeAcervoSubscription.selectedTuning)}
+                </p>
+                <p className="text-[11px] text-zinc-400">
+                  Google Drive: <strong className="text-zinc-200">{activeAcervoSubscription.googleDriveEmail}</strong>
+                </p>
+                {activeAcervoSubscription.effectiveEndsAt && (
+                  <p className="text-xs text-zinc-400">
+                    {activeAcervoSubscription.status === 'past_due'
+                      ? 'Período de tolerância até: '
+                      : activeAcervoSubscription.status === 'canceled'
+                      ? 'Renovação encerrada — acesso liberado até: '
+                      : 'Vigente até: '}
+                    <strong className="text-zinc-200">
+                      {new Date(activeAcervoSubscription.effectiveEndsAt).toLocaleDateString('pt-BR')}
+                    </strong>
+                  </p>
+                )}
               </div>
-              {activeSubscription.current_period_end && (
-                <p className="text-xs text-zinc-400">
-                  Acesso liberado até:{' '}
-                  <strong className="text-zinc-200">
-                    {new Date(activeSubscription.current_period_end).toLocaleDateString('pt-BR')}
-                  </strong>
-                </p>
-              )}
-              {activeSubscription.cancel_at_period_end && (
-                <p className="text-xs text-amber-300 font-semibold">
-                  Renovação automática cancelada. Você não será cobrado novamente.
-                </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Link
+                  href="/acervo"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sax-500 hover:bg-sax-400 text-studio-950 text-xs font-extrabold transition"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>Abrir minhas pastas no Acervo</span>
+                </Link>
+
+                {(activeAcervoSubscription.status === 'active' ||
+                  activeAcervoSubscription.status === 'past_due') &&
+                  !confirmCancelAcervo && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancelAcervo(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-bold transition"
+                    >
+                      <Ban className="w-3.5 h-3.5 text-amber-400" />
+                      <span>
+                        {activeAcervoSubscription.paymentMethod === 'pix_30d'
+                          ? 'Cancelar assinatura'
+                          : 'Cancelar renovação'}
+                      </span>
+                    </button>
+                  )}
+              </div>
+
+              {confirmCancelAcervo && (
+                <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/40 space-y-2 text-xs">
+                  <p className="text-amber-100">
+                    Você continuará com acesso às pastas do Google Drive e ao Transposer PRO até o
+                    final do período já pago. Deseja confirmar o cancelamento?
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={cancellingAcervo}
+                      onClick={() => void handleCancelAcervoSubscription()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-studio-950 font-extrabold disabled:opacity-50"
+                    >
+                      {cancellingAcervo && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>Confirmar Cancelamento</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cancellingAcervo}
+                      onClick={() => setConfirmCancelAcervo(false)}
+                      className="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-300"
+                    >
+                      Manter Assinatura
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                Você ainda não possui assinatura ativa do Acervo Rubsax. Assine para receber
+                partituras organizadas no Google Drive já com o Transposer PRO incluso:
+              </p>
+              <ul className="space-y-1.5 text-[11px] text-zinc-400">
+                <li className="flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-sax-400 shrink-0" />
+                  <span>PDF pronto + playback MP3 para ensaio + editável .mscz</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-sax-400 shrink-0" />
+                  <span>Dó, Sib, Mib e Sib Clave de Fá (Harpa, Gospel e Repertório Geral)</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Rubsax Transposer PRO liberado automaticamente</span>
+                </li>
+              </ul>
+              <Link
+                href="/#planos-acervo"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sax-500/20 hover:bg-sax-500/30 border border-sax-500/45 text-sax-300 text-xs font-extrabold transition"
+              >
+                <span>Conhecer planos do Acervo</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          )}
+        </div>
 
-            {/* Cancelamento em 1 clique para assinantes no cartão */}
-            {activeSubscription.plan_type === 'monthly_card' &&
-              !activeSubscription.cancel_at_period_end && (
-                <div>
-                  {!confirmCancelSub ? (
+        {/* Card 2: Rubsax Transposer (Editor Online) */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-studio-950 border border-zinc-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Rubsax Transposer • Editor Online</span>
+            </span>
+            {isDev || activeAcervoSubscription || activeSubscription ? (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
+                PRO Liberado
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-800 text-zinc-300 border border-zinc-700">
+                Modo Gratuito
+              </span>
+            )}
+          </div>
+
+          {cancelMsg && (
+            <div className="p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{cancelMsg}</span>
+            </div>
+          )}
+
+          {cancelErr && (
+            <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs">
+              {cancelErr}
+            </div>
+          )}
+
+          {isDev ? (
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2 text-sax-300 font-bold text-xs">
+                <Crown className="w-4 h-4 text-sax-400" />
+                <span>Modo Dev (Acesso Irrestrito do Proprietário)</span>
+              </div>
+              <Link
+                href="/editor"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-bold border border-zinc-700"
+              >
+                <span>Abrir Transposer</span>
+              </Link>
+            </div>
+          ) : activeAcervoSubscription && !activeSubscription ? (
+            <div className="space-y-2.5">
+              <p className="text-xs text-emerald-300 font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Incluso gratuitamente na sua assinatura do Acervo ({activeAcervoSubscription.planName})!</span>
+              </p>
+              <p className="text-xs text-zinc-400">
+                Todas as ferramentas de edição, cifras transpostas, extração de pautas, Tela Cheia e
+                PDF 100% limpo estão desbloqueados.
+              </p>
+              <Link
+                href="/editor"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-studio-950 text-xs font-extrabold transition"
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                <span>Abrir Rubsax Transposer</span>
+              </Link>
+            </div>
+          ) : activeSubscription ? (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-emerald-400 font-extrabold text-xs sm:text-sm">
+                  <Crown className="w-4 h-4" />
+                  <span>
+                    {activeSubscription.plan_type === 'manual_vip'
+                      ? 'Acesso VIP Ativo (Cortesia)'
+                      : activeSubscription.plan_type === 'monthly_pix'
+                      ? 'Plano Mensal Completo (Pix 30 dias)'
+                      : 'Assinante Mensal Completo (Cartão Recorrente)'}
+                  </span>
+                </div>
+                {activeSubscription.current_period_end && (
+                  <p className="text-xs text-zinc-400">
+                    Acesso liberado até:{' '}
+                    <strong className="text-zinc-200">
+                      {new Date(activeSubscription.current_period_end).toLocaleDateString('pt-BR')}
+                    </strong>
+                  </p>
+                )}
+                {activeSubscription.cancel_at_period_end && (
+                  <p className="text-xs text-amber-300 font-semibold">
+                    Renovação automática cancelada. Você não será cobrado novamente.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/editor"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-studio-950 text-xs font-extrabold transition"
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                  <span>Abrir Transposer</span>
+                </Link>
+
+                {activeSubscription.plan_type === 'monthly_card' &&
+                  !activeSubscription.cancel_at_period_end &&
+                  !confirmCancelSub && (
                     <button
                       type="button"
                       onClick={() => setConfirmCancelSub(true)}
@@ -332,54 +565,77 @@ export function AccountPanelContent({
                       <Ban className="w-3.5 h-3.5 text-amber-400" />
                       <span>Cancelar renovação automática</span>
                     </button>
-                  ) : (
-                    <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2 text-xs">
-                      <p className="text-amber-100">
-                        Você continuará com acesso até o fim do período já pago. Confirmar
-                        cancelamento da próxima cobrança?
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={cancellingSub}
-                          onClick={() => void handleCancelSubscription()}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-studio-950 font-extrabold disabled:opacity-50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
-                        >
-                          {cancellingSub && <Loader2 className="w-3 h-3 animate-spin" />}
-                          <span>Confirmar Cancelamento</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={cancellingSub}
-                          onClick={() => setConfirmCancelSub(false)}
-                          className="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-300 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
-                        >
-                          Manter Assinatura
-                        </button>
-                      </div>
-                    </div>
                   )}
+
+                {activeSubscription.plan_type === 'monthly_pix' && onRenewMonthlyPix && (
+                  <button
+                    type="button"
+                    onClick={onRenewMonthlyPix}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>Renovar por +30 dias via Pix</span>
+                  </button>
+                )}
+              </div>
+
+              {confirmCancelSub && (
+                <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2 text-xs">
+                  <p className="text-amber-100">
+                    Você continuará com acesso até o fim do período já pago. Confirmar
+                    cancelamento da próxima cobrança?
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={cancellingSub}
+                      onClick={() => void handleCancelSubscription()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-studio-950 font-extrabold disabled:opacity-50 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
+                    >
+                      {cancellingSub && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>Confirmar Cancelamento</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cancellingSub}
+                      onClick={() => setConfirmCancelSub(false)}
+                      className="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-300 active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
+                    >
+                      Manter Assinatura
+                    </button>
+                  </div>
                 </div>
               )}
-
-            {/* Renovar por +30 dias via Pix para plano monthly_pix */}
-            {activeSubscription.plan_type === 'monthly_pix' && onRenewMonthlyPix && (
-              <button
-                type="button"
-                onClick={onRenewMonthlyPix}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold active:scale-[0.97] active:brightness-90 transition-all duration-75 touch-manipulation"
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                <span>Renovar por +30 dias via Pix</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <p className="text-xs text-zinc-300">
-            Plano atual: <strong>Modo Prévia (Gratuito)</strong>. Você pode enviar arquivos e
-            testar todos os controles; a partitura completa libera ao adquirir um avulso ou mensal.
-          </p>
-        )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                Plano atual: <strong>Modo Prévia / Gratuito</strong>. Você pode testar livremente a
+                partitura demo e usar seu passe gratuito periódico, ou liberar recursos PRO em todas
+                as músicas.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/editor"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-bold transition"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Abrir Transposer</span>
+                </Link>
+                {onOpenPlans && (
+                  <button
+                    type="button"
+                    onClick={onOpenPlans}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] hover:bg-sax-400 text-studio-950 text-xs font-extrabold transition"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>Assinar Transposer PRO</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Músicas Avulsas Ativas */}

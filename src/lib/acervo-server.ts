@@ -28,6 +28,7 @@ import {
   cancelPreapproval,
   isMpOrderPaid,
   isMpOrderRefundedOrCancelled,
+  persistPaymentFeesBestEffort,
 } from './mercadopago';
 import { getAppSettings } from './settings';
 import { isSupabaseConfigured, supabaseAdminFetch } from './supabase/admin';
@@ -1003,6 +1004,22 @@ export async function reconcileAcervoPixOrder(
       mpOrderId: String(order.id),
     });
 
+    const realMpPaymentId = order.transactions?.payments?.[0]?.id
+      ? String(order.transactions.payments[0].id)
+      : null;
+    if (realMpPaymentId) {
+      void persistPaymentFeesBestEffort(
+        'assinaturas_acervo',
+        `id=eq.${encodeURIComponent(sub.id)}`,
+        realMpPaymentId
+      );
+      void persistPaymentFeesBestEffort(
+        'eventos_pagamento_acervo',
+        `external_event_id=eq.${encodeURIComponent(`acervo_order_paid:${order.id}`)}`,
+        realMpPaymentId
+      );
+    }
+
     return { status: 'active', activated: true };
   }
 
@@ -1059,6 +1076,7 @@ export async function reconcileAcervoPreapproval(
   opts?: {
     authorizedPaymentId?: string;
     authorizedPaymentStatus?: string;
+    mpRealPaymentId?: string;
     payloadHash?: string | null;
     knownSub?: AssinaturaAcervoWithPlan | null;
   }
@@ -1115,6 +1133,19 @@ export async function reconcileAcervoPreapproval(
         startMs > 0 &&
         nowMs - startMs < 20 * DAY_MS &&
         endMs > nowMs + 10 * DAY_MS;
+
+      if (opts.mpRealPaymentId) {
+        void persistPaymentFeesBestEffort(
+          'assinaturas_acervo',
+          `id=eq.${encodeURIComponent(sub.id)}`,
+          opts.mpRealPaymentId
+        );
+        void persistPaymentFeesBestEffort(
+          'eventos_pagamento_acervo',
+          `external_event_id=eq.${encodeURIComponent(`acervo_authpay_paid:${opts.authorizedPaymentId}`)}`,
+          opts.mpRealPaymentId
+        );
+      }
 
       if (isInitialAlreadyActive) {
         return { status: 'active', activated: true };

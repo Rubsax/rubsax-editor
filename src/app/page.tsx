@@ -4,6 +4,7 @@ import {
   type AcervoPlanoRow,
   DEFAULT_ACERVO_PLANS_FALLBACK,
 } from '@/lib/acervo';
+import { fetchApprovedPublicTestimonials } from '@/lib/feedbacks';
 import { getAppSettings } from '@/lib/settings';
 import { isSupabaseConfigured, supabaseAdminFetch } from '@/lib/supabase/admin';
 
@@ -36,9 +37,10 @@ export default async function HomePage({
     redirect('/editor');
   }
 
-  const [settings, plans] = await Promise.all([
+  const [settings, plans, testimonials] = await Promise.all([
     getAppSettings(),
     fetchActivePlans(),
+    fetchApprovedPublicTestimonials(12),
   ]);
 
   const initialAuthError =
@@ -50,6 +52,7 @@ export default async function HomePage({
     <HomeShowcaseClient
       initialSettings={settings}
       initialPlans={plans}
+      initialTestimonials={testimonials}
       initialAuthError={initialAuthError}
     />
   );

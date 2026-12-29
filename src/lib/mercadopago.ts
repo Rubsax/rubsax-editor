@@ -354,6 +354,7 @@ export async function getPreapprovalById(
 export async function getAuthorizedPaymentById(authPaymentId: string): Promise<{
   id: string;
   preapproval_id?: string;
+  paymentId?: string;
   status?: string;
   paymentStatus?: string;
   transaction_amount?: number;
@@ -376,6 +377,7 @@ export async function getAuthorizedPaymentById(authPaymentId: string): Promise<{
     preapproval_id?: string;
     status?: string;
     payment?: {
+      id?: string | number;
       status?: string;
       status_detail?: string;
     };
@@ -393,10 +395,103 @@ export async function getAuthorizedPaymentById(authPaymentId: string): Promise<{
   return {
     id: String(data.id),
     preapproval_id: data.preapproval_id ? String(data.preapproval_id) : undefined,
+    paymentId: data.payment?.id ? String(data.payment.id) : undefined,
     status: data.status,
     paymentStatus: data.payment?.status || data.status,
     transaction_amount: data.transaction_amount,
   };
+}
+
+export interface MpPaymentFeeDetails {
+  grossBrl: number;
+  feeBrl: number;
+  netBrl: number;
+}
+
+export async function getMpPaymentFeeDetails(
+  mpPaymentId: string
+): Promise<MpPaymentFeeDetails | null> {
+  const cleanId = (mpPaymentId || '').trim();
+  if (!cleanId || !/^\d+$/.test(cleanId)) return null;
+
+  try {
+    const token = getMpAccessToken();
+    const res = await fetch(
+      `${MP_API_BASE}/v1/payments/${encodeURIComponent(cleanId)}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        cache: 'no-store',
+      }
+    );
+    if (!res.ok) return null;
+
+    const data = (await res.json().catch(() => null)) as {
+      transaction_amount?: number;
+      transaction_details?: {
+        net_received_amount?: number;
+      };
+      fee_details?: Array<{
+        amount?: number;
+        fee_payer?: string;
+      }>;
+    } | null;
+
+    if (!data) return null;
+
+    const grossBrl = Number(data.transaction_amount ?? 0);
+    const netRaw = Number(data.transaction_details?.net_received_amount);
+    if (!Number.isFinite(netRaw) || netRaw < 0) return null;
+
+    const collectorFees = Array.isArray(data.fee_details)
+      ? data.fee_details.reduce((sum, item) => {
+          if (item?.fee_payer === 'collector') {
+            const amt = Number(item.amount ?? 0);
+            return sum + (Number.isFinite(amt) ? amt : 0);
+          }
+          return sum;
+        }, 0)
+      : NaN;
+
+    const feeBrl =
+      Number.isFinite(collectorFees) && collectorFees >= 0
+        ? Number(collectorFees.toFixed(2))
+        : Number(Math.max(0, grossBrl - netRaw).toFixed(2));
+    const netBrl = Number(netRaw.toFixed(2));
+
+    return {
+      grossBrl: Number((Number.isFinite(grossBrl) ? grossBrl : netBrl + feeBrl).toFixed(2)),
+      feeBrl,
+      netBrl,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function persistPaymentFeesBestEffort(
+  table: 'payments' | 'assinaturas_acervo' | 'eventos_pagamento_acervo',
+  filterQuery: string,
+  mpPaymentId: string | null | undefined
+): Promise<void> {
+  if (!isSupabaseConfigured() || !mpPaymentId) return;
+  try {
+    const details = await getMpPaymentFeeDetails(mpPaymentId);
+    if (!details) return;
+    await supabaseAdminFetch(`/rest/v1/${table}?${filterQuery}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        mp_fee_brl: details.feeBrl,
+        net_amount_brl: details.netBrl,
+      }),
+    });
+  } catch {
+    // Nunca bloqueia ativação de pagamento se a coluna ainda não existir ou a API oscilar
+  }
 }
 
 export async function cancelPreapproval(
@@ -677,6 +772,17 @@ export async function reconcileMpOrder(order: MpOrderResponse): Promise<{
     });
   }
 
+  const realMpPaymentId = order.transactions?.payments?.[0]?.id
+    ? String(order.transactions.payments[0].id)
+    : null;
+  if (realMpPaymentId) {
+    void persistPaymentFeesBestEffort(
+      'payments',
+      `id=eq.${encodeURIComponent(paymentRow.id)}`,
+      realMpPaymentId
+    );
+  }
+
   console.log(
     `[MP Reconcile] Order ${orderId} aprovada (${resolvedKind}) para usuário ${targetUserId}`
   );
@@ -787,7 +893,8 @@ const PAID_AUTHORIZED_PAYMENT_STATUSES = new Set([
 export async function reconcileMpPreapproval(
   preapproval: MpPreapprovalResponse,
   authorizedPaymentId?: string,
-  authorizedPaymentStatus?: string
+  authorizedPaymentStatus?: string,
+  realMpPaymentId?: string
 ): Promise<{ status: string; unlocked: boolean }> {
   if (!isSupabaseConfigured()) {
     return { status: preapproval.status || 'pending', unlocked: false };
@@ -892,6 +999,13 @@ export async function reconcileMpPreapproval(
               mpPreapprovalId: preapprovalId,
               mpLastPaymentId: paymentKey,
             });
+            if (realMpPaymentId) {
+              void persistPaymentFeesBestEffort(
+                'payments',
+                `mp_payment_id=eq.${encodeURIComponent(paymentKey)}`,
+                realMpPaymentId
+              );
+            }
             console.log(
               `[MP Reconcile] 1ª cobrança AuthorizedPayment ${authorizedPaymentId} ativou assinatura ${preapprovalId} para ${targetUserId}`
             );
@@ -928,6 +1042,13 @@ export async function reconcileMpPreapproval(
               }
             );
           }
+          if (realMpPaymentId) {
+            void persistPaymentFeesBestEffort(
+              'payments',
+              `id=eq.${encodeURIComponent(initialPreapprovalPay.id)}`,
+              realMpPaymentId
+            );
+          }
           console.log(
             `[MP Reconcile] AuthorizedPayment ${authorizedPaymentId} vinculado à 1ª cobrança já computada (${preapprovalId}) sem duplicação.`
           );
@@ -961,6 +1082,13 @@ export async function reconcileMpPreapproval(
             mpPreapprovalId: preapprovalId,
             mpLastPaymentId: paymentKey,
           });
+          if (realMpPaymentId) {
+            void persistPaymentFeesBestEffort(
+              'payments',
+              `mp_payment_id=eq.${encodeURIComponent(paymentKey)}`,
+              realMpPaymentId
+            );
+          }
           console.log(
             `[MP Reconcile] Cobrança recorrente ${authorizedPaymentId} estendeu assinatura ${preapprovalId} para ${targetUserId}`
           );

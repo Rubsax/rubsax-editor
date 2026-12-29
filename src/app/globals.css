@@ -114,16 +114,16 @@ body {
 
 .rubsax-reveal {
   opacity: 0;
-  transform: translate3d(0, 20px, 0);
+  transform: translate3d(0, 20px, 0) scale(0.985);
   transition:
-    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
 
 .rubsax-reveal.is-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 .rubsax-delay-1 {
@@ -138,10 +138,130 @@ body {
   transition-delay: 240ms;
 }
 
+/* Efeito Spotlight no hover dos cards (100% GPU/CSS) */
+.rubsax-spotlight-card {
+  position: relative;
+  overflow: hidden;
+  --spot-x: 50%;
+  --spot-y: 50%;
+}
+
+.rubsax-spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    360px circle at var(--spot-x) var(--spot-y),
+    rgba(245, 158, 11, 0.14),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.rubsax-spotlight-card:hover::before {
+  opacity: 1;
+}
+
+.rubsax-spotlight-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Borda luminosa animada para o plano recomendado */
+@keyframes rubsax-border-beam {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(245, 158, 11, 0.72),
+      0 20px 45px -15px rgba(245, 158, 11, 0.28);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(251, 191, 36, 1),
+      0 22px 55px -12px rgba(245, 158, 11, 0.44);
+  }
+}
+
+.rubsax-border-beam {
+  animation: rubsax-border-beam 3.6s ease-in-out infinite;
+}
+
+/* Equalizador animado para o pilar de Playback MP3 */
+@keyframes rubsax-eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.rubsax-eq-bar {
+  transform-origin: bottom center;
+  animation: rubsax-eq-bounce 1.2s ease-in-out infinite;
+}
+
+.rubsax-eq-bar:nth-child(2) {
+  animation-delay: 0.22s;
+  animation-duration: 0.95s;
+}
+
+.rubsax-eq-bar:nth-child(3) {
+  animation-delay: 0.45s;
+  animation-duration: 1.35s;
+}
+
+/* Pulso sutil de transposição (Mib -> Sib -> Dó) */
+@keyframes rubsax-live-dot {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.45;
+  }
+}
+
+.rubsax-live-dot {
+  animation: rubsax-live-dot 2s ease-in-out infinite;
+}
+
+/* Movimento sutil dos sliders no pilar do Transposer */
+@keyframes rubsax-slider-drift {
+  0%,
+  100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(7px);
+  }
+}
+
+.rubsax-slider-knob-1 {
+  animation: rubsax-slider-drift 2.6s ease-in-out infinite;
+}
+
+.rubsax-slider-knob-2 {
+  animation: rubsax-slider-drift 2.6s ease-in-out infinite reverse;
+  animation-delay: 0.4s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rubsax-glow-pulse,
   .rubsax-float,
-  .rubsax-shimmer::after {
+  .rubsax-shimmer::after,
+  .rubsax-border-beam,
+  .rubsax-eq-bar,
+  .rubsax-live-dot,
+  .rubsax-slider-knob-1,
+  .rubsax-slider-knob-2 {
     animation: none !important;
   }
 

@@ -17,6 +17,7 @@ import {
   DEFAULT_ACERVO_CONFIG,
   DEFAULT_ACERVO_PLANS_FALLBACK,
   GOOGLE_DRIVE_EMAIL_WARNING,
+  buildCatalogCollectionUrl,
   formatCentsToBRL,
   getAnnualDiscountPercent,
   getAnnualMonthlyEquivalentCents,
@@ -33,6 +34,7 @@ import {
   AlertTriangle,
   ArrowUpDown,
   Ban,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -146,7 +148,13 @@ export default function AcervoClient({
   initialPlans: AcervoPlanoRow[];
   initialConfig: AcervoConfig;
 }) {
-  const { user: ctxUser, isDev: ctxIsDev, refreshAuth, setAuthUserImmediate } = useAuth();
+  const {
+    user: ctxUser,
+    isDev: ctxIsDev,
+    settings: ctxSettings,
+    refreshAuth,
+    setAuthUserImmediate,
+  } = useAuth();
 
   const [loading, setLoading] = useState<boolean>(true);
   const [plans, setPlans] = useState<AcervoPlanoRow[]>(
@@ -2114,21 +2122,40 @@ export default function AcervoClient({
               {ACERVO_PACKS.map((pk) => {
                 const active = selectedPack === pk.slug;
                 return (
-                  <button
+                  <div
                     key={pk.slug}
-                    type="button"
-                    onClick={() => setSelectedPack(pk.slug)}
-                    className={`p-4 rounded-2xl border text-left transition ${
+                    className={`rounded-2xl border flex flex-col justify-between transition ${
                       active
                         ? 'bg-sax-500/15 border-sax-500 text-white'
                         : 'bg-studio-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
                     }`}
                   >
-                    <p className="text-sm font-extrabold">{pk.shortName}</p>
-                    <p className="text-[11px] text-zinc-400 mt-1 leading-snug">
-                      {pk.description}
-                    </p>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPack(pk.slug)}
+                      className="p-4 pb-2 text-left flex-1 w-full"
+                    >
+                      <p className="text-sm font-extrabold">{pk.shortName}</p>
+                      <p className="text-[11px] text-zinc-400 mt-1 leading-snug">
+                        {pk.description}
+                      </p>
+                    </button>
+                    <div className="px-4 pb-3 pt-1">
+                      <a
+                        href={buildCatalogCollectionUrl(
+                          ctxSettings.support_links.catalog_url,
+                          pk.slug
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-sax-400 hover:text-sax-300 transition"
+                      >
+                        <BookOpen className="w-3 h-3" />
+                        <span>Ver músicas no Catálogo</span>
+                        <ExternalLink className="w-3 h-3 opacity-70" />
+                      </a>
+                    </div>
+                  </div>
                 );
               })}
             </div>

@@ -352,7 +352,7 @@ export default function PlansPageClient({
               Comparativo Completo de Recursos
             </h2>
             <p className="text-xs text-zinc-400">
-              Confira em detalhes o que cada modo oferece na versão v1.4 do Rubsax Transposer.
+              Confira em detalhes o que cada modo oferece no Rubsax Transposer.
             </p>
           </div>
           <Link

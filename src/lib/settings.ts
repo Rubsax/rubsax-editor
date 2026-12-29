@@ -63,6 +63,11 @@ export interface FreePassSettings {
   pdf_watermark_text: string;
 }
 
+export interface PaymentFeesSettings {
+  pix_fee_percent: number;
+  card_fee_percent: number;
+}
+
 export interface AppSettings {
   pricing: PricingSettings;
   paywall: PaywallSettings;
@@ -72,6 +77,7 @@ export interface AppSettings {
   tutorial: TutorialSettings;
   free_pass: FreePassSettings;
   acervo_config: AcervoConfig;
+  payment_fees: PaymentFeesSettings;
 }
 
 export type AppSettingKey = keyof AppSettings;
@@ -85,6 +91,7 @@ export const SETTING_DESCRIPTIONS: Record<AppSettingKey, string> = {
   tutorial: 'Vídeo tutorial oficial do YouTube exibido na tela inicial e no botão Tutorial.',
   free_pass: 'Configurações do Modo Gratuito (Passe por conta), cooldown, anti-abuso e rodapé no PDF.',
   acervo_config: 'Configurações da Área de Assinantes do Acervo (tolerância, cooldowns, Pix 30d e vídeo da vitrine).',
+  payment_fees: 'Taxas percentuais estimadas do Mercado Pago (Pix e Cartão) para cálculo da Receita Líquida no painel admin.',
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -137,6 +144,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     pdf_watermark_text: 'Transposto gratuitamente em app.rubsax.com.br',
   },
   acervo_config: { ...DEFAULT_ACERVO_CONFIG },
+  payment_fees: {
+    pix_fee_percent: 0.99,
+    card_fee_percent: 4.98,
+  },
 };
 
 const CACHE_TTL_MS = 60 * 1000;
@@ -159,6 +170,7 @@ function mergeSettingsWithDefaults(rows: Array<{ key: string; value: unknown }>)
     tutorial: { ...DEFAULT_APP_SETTINGS.tutorial },
     free_pass: { ...DEFAULT_APP_SETTINGS.free_pass },
     acervo_config: { ...DEFAULT_APP_SETTINGS.acervo_config },
+    payment_fees: { ...DEFAULT_APP_SETTINGS.payment_fees },
   };
 
   for (const row of rows) {
@@ -294,6 +306,17 @@ function mergeSettingsWithDefaults(rows: Array<{ key: string; value: unknown }>)
       };
     } else if (row.key === 'acervo_config') {
       merged.acervo_config = sanitizeAcervoConfig(val, merged.acervo_config);
+    } else if (row.key === 'payment_fees') {
+      const clampFee = (rawVal: unknown, fallback: number): number => {
+        if (rawVal === null || rawVal === undefined || rawVal === '') return fallback;
+        const num = Number(rawVal);
+        if (!Number.isFinite(num)) return fallback;
+        return Number(Math.max(0, Math.min(30, num)).toFixed(2));
+      };
+      merged.payment_fees = {
+        pix_fee_percent: clampFee(val.pix_fee_percent, merged.payment_fees.pix_fee_percent),
+        card_fee_percent: clampFee(val.card_fee_percent, merged.payment_fees.card_fee_percent),
+      };
     }
   }
 
@@ -377,6 +400,10 @@ export async function saveAppSettings(
       key: 'acervo_config',
       value: { ...current.acervo_config },
     },
+    {
+      key: 'payment_fees',
+      value: { ...current.payment_fees, ...(nextPartial.payment_fees || {}) },
+    },
   ]);
 
   const nowIso = new Date().toISOString();
@@ -388,6 +415,7 @@ export async function saveAppSettings(
     'support_links',
     'tutorial',
     'free_pass',
+    'payment_fees',
   ];
 
   const payload = keysToPersist.map((key) => ({

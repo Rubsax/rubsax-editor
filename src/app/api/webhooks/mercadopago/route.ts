@@ -131,6 +131,7 @@ export async function POST(req: NextRequest) {
           const acervoRes = await reconcileAcervoPreapproval(preapproval, {
             authorizedPaymentId: authPayment.id,
             authorizedPaymentStatus: authPayStatus,
+            mpRealPaymentId: authPayment.paymentId,
             payloadHash,
           });
           console.log(
@@ -142,7 +143,8 @@ export async function POST(req: NextRequest) {
         const res = await reconcileMpPreapproval(
           preapproval,
           authPayment.id,
-          authPayStatus
+          authPayStatus,
+          authPayment.paymentId
         );
         console.log(
           `[MP Webhook] AuthorizedPayment ${dataId} (preapproval=${authPayment.preapproval_id}, mp_pay_status=${authPayStatus || '-'}) -> status=${res.status}, unlocked=${res.unlocked}`

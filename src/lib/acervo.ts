@@ -138,9 +138,11 @@ export interface ActiveAcervoSummary {
   planName: string;
   selectedPack: AcervoSelectedPackSlug;
   selectedTuning: AcervoTuningSlug;
+  paymentMethod: AcervoPaymentMethod;
   status: 'active' | 'past_due' | 'canceled';
   currentPeriodEnd: string | null;
   graceUntil: string | null;
+  canceledAt: string | null;
   effectiveEndsAt: string | null;
   googleDriveEmail: string;
   driveSyncStatus: AcervoDriveSyncStatus;
@@ -207,15 +209,15 @@ export const ACERVO_TUNINGS: AcervoTuningMeta[] = [
   },
   {
     slug: 'fa',
-    name: 'Clave de Fá',
-    shortName: 'Clave de Fá',
+    name: 'Sib Clave de Fá',
+    shortName: 'Sib Clave de Fá',
     instruments: 'Trombone, eufônio, violoncelo',
   },
   {
     slug: 'completo',
     name: 'Todas as 4 Afinações',
     shortName: 'Completo (4 afinações)',
-    instruments: 'Dó, Si bemol, Mi bemol e Clave de Fá',
+    instruments: 'Dó, Si bemol, Mi bemol e Sib Clave de Fá',
   },
 ];
 
@@ -284,7 +286,7 @@ export function getPackLabel(slug: AcervoSelectedPackSlug | string | null | unde
 }
 
 export function getTuningLabel(slug: AcervoTuningSlug | string | null | undefined): string {
-  if (slug === 'completo') return 'Todas as 4 afinações (Dó, Sib, Mib e Fá)';
+  if (slug === 'completo') return 'Todas as 4 afinações (Dó, Sib, Mib e Sib Clave de Fá)';
   return ACERVO_TUNINGS.find((t) => t.slug === slug)?.shortName || String(slug || '');
 }
 
@@ -820,11 +822,44 @@ export function deriveActiveAcervoSummary(
     planName,
     selectedPack: sub.selected_pack,
     selectedTuning: sub.selected_tuning,
+    paymentMethod: sub.payment_method,
     status,
     currentPeriodEnd: sub.current_period_end,
     graceUntil: sub.grace_until,
+    canceledAt: sub.canceled_at,
     effectiveEndsAt: status === 'past_due' ? sub.grace_until : sub.current_period_end,
     googleDriveEmail: sub.google_drive_email,
     driveSyncStatus: sub.drive_sync_status,
   };
+}
+
+export function buildCatalogCollectionUrl(
+  baseUrl?: string | null,
+  collection?: AcervoBasePackSlug | null,
+  search?: string | null
+): string {
+  const fallbackBase = 'https://catalogo.rubsax.com.br/';
+  const raw = (baseUrl || '').trim() || fallbackBase;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    parsed = new URL(fallbackBase);
+  }
+
+  parsed.pathname = '/';
+  parsed.hash = '';
+  parsed.searchParams.delete('colecao');
+  parsed.searchParams.delete('busca');
+
+  if (collection === 'harpa' || collection === 'gospel' || collection === 'geral') {
+    parsed.searchParams.set('colecao', collection);
+  }
+
+  const trimmedSearch = (search || '').trim();
+  if (trimmedSearch) {
+    parsed.searchParams.set('busca', trimmedSearch);
+  }
+
+  return parsed.toString();
 }
